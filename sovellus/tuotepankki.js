@@ -1,5 +1,5 @@
 // Lähtötuotepankki. Käytetään vain ensimmäisellä käynnistyskerralla.
-// Osastot kulkujärjestyksessä. Tuote on joko "nimi" tai ["nimi", "hakusanat"].
+// Osastot kulkujärjestyksessä. Tuote on "nimi", ["nimi", "hakusanat"] tai ["nimi", "hakusanat", "kiinteä tunnus"].
 const TUOTEPANKKI = [
  {
   "osasto": "Kosmetiikka ja hygienia",
@@ -376,7 +376,16 @@ const TUOTEPANKKI = [
   "osasto": "Apteekki",
   "tyyppi": "apteekki",
   "tuotteet": [
-   "Apteekkitarvikkeet"
+   ["Burana", "ibuprofeeni särkylääke kipulääke", "apteekki-burana"],
+   ["Panadol", "parasetamoli särkylääke kipulääke", "apteekki-panadol"],
+   ["Aspiriini", "asetyylisalisyylihappo särkylääke", "apteekki-aspiriini"],
+   ["Hammasväliharjat", "väliharjat", "apteekki-hammasvaliharjat"],
+   ["Rennie", "närästys", "apteekki-rennie"],
+   ["Bepanthen", "bebanderi voide", "apteekki-bepanthen"],
+   ["Haavanpuhdistusaine", "desinfiointi", "apteekki-haavanpuhdistusaine"],
+   ["Laastarit", "laastari", "apteekki-laastarit"],
+   ["Kyypakkaus", "kyy käärme hydrokortisoni", "apteekki-kyypakkaus"],
+   ["Vitamiinit", "vitamiini d-vitamiini monivitamiini", "apteekki-vitamiinit"]
   ]
  }
 ];

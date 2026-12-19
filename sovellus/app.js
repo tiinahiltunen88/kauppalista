@@ -1,16 +1,17 @@
 // Kauppalista – sovelluslogiikka
-// Tiedot tallennetaan tämän selaimen localStorageen (kuvat IndexedDB:hen, ks. kuvat.js).
-// Synkronointi kahden puhelimen välillä lisätään myöhemmässä vaiheessa.
+// Tiedot tallennetaan ensin tähän laitteeseen (localStorage, kuvat IndexedDB:hen).
+// Yhteinen lista synkronoidaan Supabasen kautta, ks. synkka.js.
 
 "use strict";
 
-const SOVELLUKSEN_VERSIO = "1.1.0";
+const SOVELLUKSEN_VERSIO = "1.3.0";
 const TALLENNUSAVAIN = "kauppalista-v2";
 const VANHA_AVAIN = "kauppalista-v1";
 const KORVATTAVUUS = ["Vapaa valinta", "Mieluiten tämä", "Juuri tämä tuote"];
 const TILAT = ["open", "done", "missing"];
 const TYYPIT = { kauppa: "Ruokakauppa", apteekki: "Apteekki" };
 const HISTORIAN_ENIMMAISMAARA = 100;
+const EROTIN = "~"; // listan avain: tuotteen tunnus tai tuote~muunnelma
 
 // ---------------------------------------------------------------------------
 // Apufunktiot
@@ -32,13 +33,9 @@ function teksti(arvo, maksimi = 500) {
   return typeof arvo === "string" ? arvo.slice(0, maksimi) : "";
 }
 
-function pieneksi(s) {
-  return String(s || "").toLocaleLowerCase("fi");
-}
-
-function onLinkki(url) {
-  return /^https?:\/\//i.test(url || "");
-}
+const pieneksi = (s) => String(s || "").toLocaleLowerCase("fi");
+const onLinkki = (url) => /^https?:\/\//i.test(url || "");
+const uusiKuvaversio = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 function paivays(arvo) {
   const d = new Date(arvo);
@@ -64,7 +61,8 @@ const KUVAKKEET = {
   ylos: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   alas: '<path d="M12 5v14M6 13l6 6 6-6"/>',
   uudelleen: '<path d="M4 12a8 8 0 0 1 14-5.3L20 9M20 4v5h-5M20 12a8 8 0 0 1-14 5.3L4 15M4 20v-5h5"/>',
-  kamera: '<path d="M3 8a2 2 0 0 1 2-2h2l2-2h6l2 2h2a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="3.5"/>',
+  pilvi: '<path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.4 1.5A3.75 3.75 0 0 1 17.5 18z"/>',
+  muunnelmat: '<rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/>',
 };
 
 function ikoni(nimi) {
@@ -72,22 +70,29 @@ function ikoni(nimi) {
 }
 
 // ---------------------------------------------------------------------------
-// Tietomalli: alustus, tarkistus ja vanhan version siirto
+// Tietomalli
 // ---------------------------------------------------------------------------
+// departments: [{ id, name, type, ord }]                (järjestys = ord)
+// products:    [{ id, name, dep, ord, alias, brand, size, note, url, rule, hasImage, imageVersion, variants }]
+// variants:    [{ id, name, note, hasImage, imageVersion }]
+// list:        { avain: { qty, status, note } }          avain = tuote tai tuote~muunnelma
+// recipes:     [{ id, name, lines, links }]
+// history:     [{ id, date, type, items: [{ id: avain, name, qty, note }] }]
+// settings:    { storeName, migraatiot: [] }
 
 function alkutila() {
   const departments = [];
   const products = [];
   TUOTEPANKKI.forEach((osasto, i) => {
-    departments.push({ id: i, name: osasto.osasto, type: osasto.tyyppi === "apteekki" ? "apteekki" : "kauppa" });
+    departments.push({ id: i, name: osasto.osasto, type: osasto.tyyppi === "apteekki" ? "apteekki" : "kauppa", ord: i });
     osasto.tuotteet.forEach((t, j) => {
-      const [nimi, hakusanat] = Array.isArray(t) ? t : [t, ""];
-      products.push(uusiTuote({ id: `${i}-${j}`, name: nimi, dep: i, alias: hakusanat }));
+      const [nimi, hakusanat, tunnus] = Array.isArray(t) ? t : [t, ""];
+      products.push(uusiTuote({ id: tunnus || `${i}-${j}`, name: nimi, dep: i, alias: hakusanat, ord: j }));
     });
   });
   return {
-    version: 2,
-    settings: { storeName: "K-Citymarket Nummela" },
+    version: 3,
+    settings: { storeName: "K-Citymarket Nummela", migraatiot: ["apteekki-2026-12", "kuvaversiot-1.3"] },
     departments,
     products,
     list: {},
@@ -96,11 +101,22 @@ function alkutila() {
   };
 }
 
+function uusiMuunnelma(osat) {
+  return {
+    id: String(osat?.id ?? uusiId()),
+    name: teksti(osat?.name, 120).trim(),
+    note: teksti(osat?.note),
+    hasImage: Boolean(osat?.hasImage),
+    imageVersion: teksti(osat?.imageVersion, 40),
+  };
+}
+
 function uusiTuote(osat) {
   return {
     id: String(osat.id ?? uusiId()),
     name: teksti(osat.name, 120).trim(),
     dep: Number(osat.dep),
+    ord: Number.isFinite(Number(osat.ord)) ? Number(osat.ord) : 0,
     alias: teksti(osat.alias),
     brand: teksti(osat.brand),
     size: teksti(osat.size, 120),
@@ -108,35 +124,87 @@ function uusiTuote(osat) {
     url: teksti(osat.url, 1000),
     rule: KORVATTAVUUS.includes(osat.rule) ? osat.rule : KORVATTAVUUS[0],
     hasImage: Boolean(osat.hasImage),
+    imageVersion: teksti(osat.imageVersion, 40),
+    variants: (Array.isArray(osat.variants) ? osat.variants : []).map(uusiMuunnelma).filter((v) => v.name),
   };
 }
 
-// Tarkistaa ja siivoaa tilan. Hyväksyy sekä version 1 (ChatGPT-prototyyppi) että version 2.
+function siivoaOsasto(d, i, vanhaVersio) {
+  const id = Number(d?.id);
+  const name = teksti(d?.name, 80).trim();
+  if (!Number.isFinite(id) || !name) return null;
+  let type = d.type;
+  if (!TYYPIT[type]) type = /apteekki/i.test(name) || (vanhaVersio && id === 24) ? "apteekki" : "kauppa";
+  return { id, name, type, ord: Number.isFinite(Number(d.ord)) ? Number(d.ord) : i };
+}
+
+function siivoaListarivi(x) {
+  return {
+    qty: Math.min(999, Math.max(1, Math.round(Number(x?.qty)) || 1)),
+    status: TILAT.includes(x?.status) ? x.status : "open",
+    note: teksti(x?.note),
+  };
+}
+
+function siivoaResepti(r) {
+  const links = {};
+  if (r?.links && typeof r.links === "object") {
+    for (const [rivi, pid] of Object.entries(r.links)) if (typeof pid === "string") links[teksti(rivi)] = pid;
+  }
+  return {
+    id: String(r?.id ?? uusiId()),
+    name: teksti(r?.name, 120).trim(),
+    lines: (Array.isArray(r?.lines) ? r.lines : []).map((l) => teksti(l).trim()).filter(Boolean),
+    links,
+  };
+}
+
+function siivoaHistoria(h) {
+  return {
+    id: String(h?.id ?? uusiId()),
+    date: teksti(h?.date, 60),
+    type: TYYPIT[h?.type] ? h.type : "kauppa",
+    items: (Array.isArray(h?.items) ? h.items : []).map((x) => ({
+      id: String(x?.id ?? ""),
+      name: teksti(x?.name, 250),
+      qty: Math.max(1, Math.round(Number(x?.qty)) || 1),
+      note: teksti(x?.note),
+    })).filter((x) => x.name),
+  };
+}
+
+function siivoaAsetukset(a) {
+  return {
+    storeName: teksti(a?.storeName, 80) || "K-Citymarket Nummela",
+    migraatiot: Array.isArray(a?.migraatiot) ? a.migraatiot.filter((m) => typeof m === "string") : [],
+  };
+}
+
+// Tarkistaa ja siivoaa tilan. Hyväksyy version 1 (ChatGPT-prototyyppi), 2 ja 3.
 // Palauttaa { tila, kuvat }, jossa kuvat = vanhasta versiosta löytyneet data-URL-kuvat.
 function normalisoi(raaka) {
   if (!raaka || typeof raaka !== "object") throw new Error("Tiedot puuttuvat");
   if (!Array.isArray(raaka.departments) || !Array.isArray(raaka.products)) throw new Error("Osastot tai tuotteet puuttuvat");
+  const vanha = !raaka.version || raaka.version < 2;
 
   const kuvat = {};
   const osastoIdt = new Set();
   const departments = [];
-  for (const d of raaka.departments) {
-    const id = Number(d?.id);
-    const name = teksti(d?.name, 80).trim();
-    if (!Number.isFinite(id) || !name || osastoIdt.has(id)) continue;
-    let type = d.type;
-    if (!TYYPIT[type]) type = /apteekki/i.test(name) || (raaka.version !== 2 && id === 24) ? "apteekki" : "kauppa";
-    osastoIdt.add(id);
-    departments.push({ id, name, type });
-  }
+  raaka.departments.forEach((d, i) => {
+    const o = siivoaOsasto(d, i, vanha);
+    if (!o || osastoIdt.has(o.id)) return;
+    osastoIdt.add(o.id);
+    departments.push(o);
+  });
   if (!departments.length) throw new Error("Osastoja ei löytynyt");
+  departments.sort((a, b) => a.ord - b.ord);
   const oletusosasto = (departments.find((d) => d.type === "kauppa") || departments[0]).id;
 
   const tuoteIdt = new Set();
   const products = [];
-  for (const p of raaka.products) {
-    const t = uusiTuote({ ...p, id: p?.id ?? uusiId() });
-    if (!t.name || tuoteIdt.has(t.id)) continue;
+  raaka.products.forEach((p, i) => {
+    const t = uusiTuote({ ...p, id: p?.id ?? uusiId(), ord: p?.ord ?? i });
+    if (!t.name || tuoteIdt.has(t.id)) return;
     if (!osastoIdt.has(t.dep)) t.dep = oletusosasto;
     if (typeof p.image === "string" && p.image.startsWith("data:image/")) {
       kuvat[t.id] = p.image;
@@ -144,51 +212,58 @@ function normalisoi(raaka) {
     }
     tuoteIdt.add(t.id);
     products.push(t);
-  }
+  });
 
   const list = {};
-  for (const [id, x] of Object.entries(raaka.list && typeof raaka.list === "object" ? raaka.list : {})) {
-    if (!tuoteIdt.has(id) || !x) continue;
-    const qty = Math.min(999, Math.max(1, Math.round(Number(x.qty)) || 1));
-    list[id] = { qty, status: TILAT.includes(x.status) ? x.status : "open", note: teksti(x.note) };
+  for (const [avain, x] of Object.entries(raaka.list && typeof raaka.list === "object" ? raaka.list : {})) {
+    const [pid, vid] = avain.split(EROTIN);
+    const p = products.find((q) => q.id === pid);
+    if (!p || !x || (vid && !p.variants.some((v) => v.id === vid))) continue;
+    list[avain] = siivoaListarivi(x);
   }
 
-  const recipes = (Array.isArray(raaka.recipes) ? raaka.recipes : []).map((r) => {
-    const links = {};
-    if (r?.links && typeof r.links === "object") {
-      for (const [rivi, pid] of Object.entries(r.links)) if (tuoteIdt.has(pid)) links[rivi] = pid;
+  const recipes = (Array.isArray(raaka.recipes) ? raaka.recipes : []).map(siivoaResepti).filter((r) => r.name);
+  const history = (Array.isArray(raaka.history) ? raaka.history : []).slice(0, HISTORIAN_ENIMMAISMAARA).map(siivoaHistoria);
+  const settings = siivoaAsetukset(raaka.settings);
+
+  return { tila: { version: 3, settings, departments, products, list, recipes, history }, kuvat };
+}
+
+// Kertaluonteiset päivitykset vanhoihin tietoihin.
+function ajaMigraatiot() {
+  const tehdyt = tila.settings.migraatiot;
+  if (!tehdyt.includes("apteekki-2026-12")) {
+    let apteekki = tila.departments.find((d) => d.type === "apteekki");
+    if (!apteekki) {
+      apteekki = { id: Math.max(-1, ...tila.departments.map((d) => d.id)) + 1, name: "Apteekki", type: "apteekki", ord: Math.max(0, ...tila.departments.map((d) => d.ord)) + 1 };
+      tila.departments.push(apteekki);
     }
-    return {
-      id: String(r?.id ?? uusiId()),
-      name: teksti(r?.name, 120).trim(),
-      lines: (Array.isArray(r?.lines) ? r.lines : []).map((l) => teksti(l).trim()).filter(Boolean),
-      links,
-    };
-  }).filter((r) => r.name);
-
-  const history = (Array.isArray(raaka.history) ? raaka.history : []).slice(0, HISTORIAN_ENIMMAISMAARA).map((h) => ({
-    id: String(h?.id ?? uusiId()),
-    date: teksti(h?.date, 60),
-    type: TYYPIT[h?.type] ? h.type : "kauppa",
-    items: (Array.isArray(h?.items) ? h.items : []).map((x) => ({
-      id: String(x?.id ?? ""),
-      name: teksti(x?.name, 120),
-      qty: Math.max(1, Math.round(Number(x?.qty)) || 1),
-      note: teksti(x?.note),
-    })).filter((x) => x.name),
-  }));
-
-  const settings = { storeName: teksti(raaka.settings?.storeName, 80) || "K-Citymarket Nummela" };
-
-  return { tila: { version: 2, settings, departments, products, list, recipes, history }, kuvat };
+    const uudet = TUOTEPANKKI.find((o) => o.tyyppi === "apteekki")?.tuotteet || [];
+    uudet.forEach((t, j) => {
+      const [nimi, hakusanat, tunnus] = Array.isArray(t) ? t : [t, ""];
+      const loytyy = tila.products.some((p) => p.id === tunnus || (osastonTyyppi(p.dep) === "apteekki" && pieneksi(p.name) === pieneksi(nimi)));
+      if (!loytyy) tila.products.push(uusiTuote({ id: tunnus, name: nimi, alias: hakusanat, dep: apteekki.id, ord: j }));
+    });
+    const vanha = tila.products.find((p) => p.name === "Apteekkitarvikkeet" && !Object.keys(tila.list).some((k) => k.split(EROTIN)[0] === p.id));
+    if (vanha) tila.products = tila.products.filter((p) => p !== vanha);
+    tehdyt.push("apteekki-2026-12");
+  }
+  if (!tehdyt.includes("kuvaversiot-1.3")) {
+    // Aiemmin tallennetuille kuville versiotunnus, jotta ne siirtyvät toiselle laitteelle.
+    for (const p of tila.products) {
+      if (p.hasImage && !p.imageVersion) { p.imageVersion = uusiKuvaversio(); Synkka.kirjaaKuva(p.id, p.imageVersion); }
+    }
+    tehdyt.push("kuvaversiot-1.3");
+  }
 }
 
 async function tallennaVanhatKuvat(kuvat) {
   for (const [id, dataUrl] of Object.entries(kuvat)) {
+    const p = tila.products.find((x) => x.id === id);
     try {
       await Kuvat.tallenna(id, await Kuvat.dataUrlBlobiksi(dataUrl));
+      if (p) { p.imageVersion = uusiKuvaversio(); Synkka.kirjaaKuva(id, p.imageVersion); }
     } catch {
-      const p = tila.products.find((x) => x.id === id);
       if (p) p.hasImage = false;
     }
   }
@@ -201,7 +276,6 @@ async function lataaTila() {
   } catch (e) {
     console.error("Tallennettujen tietojen luku epäonnistui", e);
   }
-  // Siirto ChatGPT-prototyypin tallennuksesta.
   try {
     const vanha = localStorage.getItem(VANHA_AVAIN);
     if (vanha) {
@@ -220,13 +294,13 @@ async function lataaTila() {
 }
 
 // ---------------------------------------------------------------------------
-// Tila ja tallennus
+// Tila, haut ja tallennus
 // ---------------------------------------------------------------------------
 
 let tila = alkutila();
 const nakyma = {
   sivu: "koti",
-  tyyppi: "kauppa", // kauppa | apteekki
+  tyyppi: "kauppa",
   haku: "",
   avoimet: new Set(JSON.parse(sessionStorage.getItem("avoimet-osastot") || "[]")),
 };
@@ -237,30 +311,139 @@ function tallenna({ piirra = true } = {}) {
   } catch (e) {
     ilmoita("Tallennus epäonnistui: selaimen tila on täynnä. Vie varmuuskopio Asetuksista.", { kesto: 8000 });
   }
+  Synkka.kirjaaMuutokset();
   if (piirra) piirra_();
+}
+
+// Lisäysnäkymässä päivitetään vain tulokset, jotta haku ja sivun kohta säilyvät.
+function tallennaJaPaivitaTulokset() {
+  tallenna({ piirra: false });
+  paivitaYlapalkki();
+  if ($("tulokset")) paivitaTulokset();
+  else piirra_();
 }
 
 const osasto = (id) => tila.departments.find((d) => d.id === id);
 const tuote = (id) => tila.products.find((p) => p.id === id);
 const osastonTyyppi = (depId) => osasto(depId)?.type || "kauppa";
 const onApteekkia = () => tila.departments.some((d) => d.type === "apteekki");
+const avain = (pid, vid) => (vid ? `${pid}${EROTIN}${vid}` : pid);
 
-function listanTuotteet(tyyppi, ehto = () => true) {
-  return tila.products.filter((p) => tila.list[p.id] && osastonTyyppi(p.dep) === tyyppi && ehto(tila.list[p.id], p));
+// Palauttaa listan avainta vastaavan { avain, p, v } tai null.
+function pura(k) {
+  const [pid, vid] = String(k).split(EROTIN);
+  const p = tuote(pid);
+  if (!p) return null;
+  const v = vid ? p.variants.find((x) => x.id === vid) : null;
+  if (vid && !v) return null;
+  return { avain: k, p, v };
+}
+
+const riviNimi = ({ p, v }) => (v ? `${p.name}: ${v.name}` : p.name);
+
+function tuotteenAvaimet(p) {
+  return [p.id, ...p.variants.map((v) => avain(p.id, v.id))];
+}
+
+// Tuotteen (kaikkien muunnelmien) määrä listalla, kerättyjä lukuun ottamatta.
+function maaraListalla(p) {
+  return tuotteenAvaimet(p).reduce((s, k) => {
+    const x = tila.list[k];
+    return s + (x && x.status !== "done" ? x.qty : 0);
+  }, 0);
+}
+
+function listanRivit(tyyppi, ehto = () => true) {
+  return Object.keys(tila.list)
+    .map(pura)
+    .filter((r) => r && osastonTyyppi(r.p.dep) === tyyppi && ehto(tila.list[r.avain], r))
+    .sort((a, b) => a.p.ord - b.p.ord || riviNimi(a).localeCompare(riviNimi(b), "fi"));
 }
 
 function jaljella(tyyppi) {
   const tyypit = tyyppi ? [tyyppi] : Object.keys(TYYPIT);
-  return tyypit.reduce((s, t) => s + listanTuotteet(t, (x) => x.status !== "done").length, 0);
+  return tyypit.reduce((s, t) => s + listanRivit(t, (x) => x.status !== "done").length, 0);
 }
 
-function muutaMaaraa(id, muutos) {
-  const x = tila.list[id] || { qty: 0, status: "open", note: "" };
-  x.qty = Math.min(999, Math.max(0, x.qty + muutos));
-  x.status = "open";
-  if (x.qty) tila.list[id] = x;
-  else delete tila.list[id];
-  tallenna();
+function tuotteetJarjestyksessa(lista) {
+  return [...lista].sort((a, b) => a.ord - b.ord || a.name.localeCompare(b.name, "fi"));
+}
+
+// ---------------------------------------------------------------------------
+// Synkronoinnin rajapinta
+// ---------------------------------------------------------------------------
+
+const SynkkaRajapinta = {
+  // Kaikki synkronoitavat kohteet: Map "laji|tunnus" -> { laji, tunnus, data }
+  kohteet() {
+    const m = new Map();
+    const lisaa = (laji, tunnus, data) => m.set(`${laji}|${tunnus}`, { laji, tunnus: String(tunnus), data });
+    lisaa("asetukset", "yleiset", tila.settings);
+    tila.departments.forEach((d) => lisaa("osasto", d.id, d));
+    tila.products.forEach((p) => lisaa("tuote", p.id, p));
+    Object.entries(tila.list).forEach(([k, x]) => lisaa("lista", k, x));
+    tila.recipes.forEach((r) => lisaa("resepti", r.id, r));
+    tila.history.forEach((h) => lisaa("historia", h.id, h));
+    return m;
+  },
+  // Toisen laitteen muutokset tähän tilaan.
+  sovella(muutokset) {
+    const korvaa = (taulu, olio, id) => {
+      const i = taulu.findIndex((x) => String(x.id) === String(id));
+      if (olio === null) { if (i >= 0) taulu.splice(i, 1); }
+      else if (i >= 0) taulu[i] = olio;
+      else taulu.push(olio);
+    };
+    for (const { laji, tunnus, data } of muutokset) {
+      try {
+        if (laji === "asetukset") { if (data) tila.settings = siivoaAsetukset(data); }
+        else if (laji === "osasto") korvaa(tila.departments, data && siivoaOsasto(data, 0, false), tunnus);
+        else if (laji === "tuote") korvaa(tila.products, data && uusiTuote(data), tunnus);
+        else if (laji === "lista") { if (data) tila.list[tunnus] = siivoaListarivi(data); else delete tila.list[tunnus]; }
+        else if (laji === "resepti") korvaa(tila.recipes, data && siivoaResepti(data), tunnus);
+        else if (laji === "historia") korvaa(tila.history, data && siivoaHistoria(data), tunnus);
+      } catch (e) {
+        console.warn("Muutoksen sovitus epäonnistui", laji, tunnus, e);
+      }
+    }
+    tila.departments.sort((a, b) => a.ord - b.ord);
+    tila.history.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    try { localStorage.setItem(TALLENNUSAVAIN, JSON.stringify(tila)); } catch { /* tila täynnä */ }
+  },
+  tyhjenna() {
+    tila = { version: 3, settings: siivoaAsetukset({ migraatiot: ["apteekki-2026-12", "kuvaversiot-1.3"] }), departments: [], products: [], list: {}, recipes: [], history: [] };
+  },
+  // Kutsutaan, kun toisen laitteen muutokset on sovitettu: päivitetään näkymä häiritsemättä käyttäjää.
+  muuttunutEtana() {
+    if (!tila.departments.length) return;
+    const dialogi = $("dialogi");
+    paivitaYlapalkki();
+    if ($("tulokset")) paivitaTulokset();
+    else if (!(document.activeElement?.matches?.("#sisalto input, #sisalto textarea"))) {
+      const y = scrollY;
+      $("sisalto").innerHTML = (SIVUT[nakyma.sivu] || SIVUT.koti).piirra();
+      if ($("tallennustila")) paivitaTallennustila();
+      scrollTo(0, y);
+    }
+    if (dialogi.open && dialogi.dataset.muunnelmat) avaaMuunnelmat(dialogi.dataset.muunnelmat, { sailytaKohta: true });
+  },
+  tilanneMuuttui() {
+    const el = $("synkkatila");
+    if (el) el.innerHTML = synkkaTilanneHtml();
+    const k = $("kotiSynkka");
+    if (k) k.innerHTML = synkkaTilanneHtml();
+  },
+};
+
+function synkkaTilanneHtml() {
+  if (!Synkka.saatavilla) return "Tiedot tallentuvat tähän laitteeseen.";
+  const t = Synkka.tilanne;
+  if (t === "ei-kirjautunut") return `${ikoni("pilvi")} Yhteinen lista ei käytössä – kirjaudu Asetuksissa.`;
+  if (t === "yhdistetty") return `${ikoni("pilvi")} Yhteinen lista ajan tasalla.`;
+  if (t === "synkronoi") return `${ikoni("pilvi")} Synkronoidaan…`;
+  if (t === "offline") return `${ikoni("pilvi")} Ei verkkoa – muutokset lähtevät, kun yhteys palaa${Synkka.lahtevia ? ` (${Synkka.lahtevia} odottaa)` : ""}.`;
+  if (t === "virhe") return `${ikoni("pilvi")} Synkronointi ei onnistunut: ${esc(Synkka.virhe)}`;
+  return "";
 }
 
 // ---------------------------------------------------------------------------
@@ -277,13 +460,17 @@ const SIVUT = {
   asetukset: { otsikko: "Asetukset", piirra: piirraAsetukset },
 };
 
+function paivitaYlapalkki() {
+  const n = jaljella();
+  $("laskuri").textContent = n ? `${n} listalla` : "Lista tyhjä";
+  piirraNavigaatio(n);
+}
+
 function piirra_() {
   if (!onApteekkia()) nakyma.tyyppi = "kauppa";
   const sivu = SIVUT[nakyma.sivu] || SIVUT.koti;
   $("otsikko").textContent = sivu.otsikko;
-  const n = jaljella();
-  $("laskuri").textContent = n ? `${n} listalla` : "Lista tyhjä";
-  piirraNavigaatio(n);
+  paivitaYlapalkki();
   $("sisalto").innerHTML = sivu.piirra();
   if ($("tulokset")) paivitaTulokset();
   if ($("tallennustila")) paivitaTallennustila();
@@ -337,7 +524,7 @@ function piirraKoti() {
       ].map(([sivu, nimi, kuva]) => `
         <button class="etusivu-ruutu" data-toiminto="siirry" data-sivu="${sivu}">${ikoni(kuva)}<span>${nimi}</span></button>`).join("")}
     </div>
-    <p class="himmea">Tiedot tallentuvat tähän laitteeseen. Puhelinten välinen synkronointi tulee myöhemmin.</p>`;
+    <p class="himmea synkkarivi" id="kotiSynkka">${synkkaTilanneHtml()}</p>`;
 }
 
 function hakukentta(paikka) {
@@ -345,49 +532,54 @@ function hakukentta(paikka) {
 }
 
 function piirraLisaa() {
-  const n = jaljella(nakyma.tyyppi);
-  return `${tyyppivalinta()}
+  return `<div id="tyyppivalinta">${tyyppivalinta()}</div>
     ${hakukentta("Hae tuotetta tai reseptiä")}
-    <div id="tulokset"></div>
-    ${n ? `<button class="ensisijainen leveä" data-toiminto="siirry" data-sivu="kauppa">${ikoni("lista")} Ostoslistalle (${n})</button>` : ""}`;
+    <div id="tulokset"></div>`;
 }
 
 function piirraPankki() {
-  return `${tyyppivalinta()}
+  return `<div id="tyyppivalinta">${tyyppivalinta()}</div>
     ${hakukentta("Hae tuotetta")}
     <div class="rivi-painikkeet"><button data-toiminto="muokkaaTuotetta">${ikoni("lisaa")} Uusi tuote</button></div>
     <div id="tulokset"></div>`;
 }
 
+function tuoteOsuu(p, haku) {
+  return pieneksi(`${p.name} ${p.alias} ${p.brand} ${p.variants.map((v) => `${v.name} ${v.note}`).join(" ")}`).includes(haku);
+}
+
 // Hakutulokset päivitetään erikseen, jotta hakukenttä säilyttää kohdistuksen.
 function paivitaTulokset() {
   const haku = pieneksi(nakyma.haku.trim());
-  const osumat = tila.products.filter((p) => osastonTyyppi(p.dep) === nakyma.tyyppi
-    && (!haku || pieneksi(`${p.name} ${p.alias} ${p.brand}`).includes(haku)));
+  const osumat = tuotteetJarjestyksessa(tila.products.filter((p) => osastonTyyppi(p.dep) === nakyma.tyyppi && (!haku || tuoteOsuu(p, haku))));
 
   let html = osastoittain(osumat, (tuotteet) => nakyma.sivu === "lisaa"
-    ? `<div class="ruudukko">${tuotteet.map(tuoteruutu).join("")}</div>`
+    ? `<div class="sirut">${tuotteet.map(tuotesiru).join("")}</div>`
     : tuotteet.map(pankkirivi).join(""), { avattava: true, kaikkiAuki: Boolean(haku) });
 
   if (haku && nakyma.sivu === "lisaa") {
     const reseptit = tila.recipes.filter((r) => pieneksi(r.name).includes(haku));
-    if (reseptit.length) {
-      html += `<div class="osasto-otsikko">Reseptit</div>` + reseptit.map(reseptirivi).join("");
-    }
+    if (reseptit.length) html += `<div class="osasto-otsikko">Reseptit</div>` + reseptit.map(reseptirivi).join("");
   }
   if (!osumat.length) {
     html += `<div class="tyhja">Ei osumia.${haku ? `<br><br><button data-toiminto="muokkaaTuotetta" data-nimi="${esc(nakyma.haku.trim())}">${ikoni("lisaa")} Lisää ”${esc(nakyma.haku.trim())}” uutena tuotteena</button>` : ""}</div>`;
   }
+  if (nakyma.sivu === "lisaa") {
+    const n = jaljella(nakyma.tyyppi);
+    if (n) html += `<div class="kelluva"><button class="ensisijainen leveä" data-toiminto="siirry" data-sivu="kauppa">${ikoni("lista")} Ostoslistalle (${n})</button></div>`;
+  }
+  if ($("tyyppivalinta")) $("tyyppivalinta").innerHTML = tyyppivalinta();
   $("tulokset").innerHTML = html;
 }
 
-// Ryhmittelee tuotteet osastoittain kulkujärjestyksessä.
-function osastoittain(tuotteet, sisalto, { avattava = false, kaikkiAuki = false } = {}) {
+// Ryhmittelee rivit osastoittain kulkujärjestyksessä. Rivin osasto: rivi.dep tai rivi.p.dep.
+function osastoittain(rivit, sisalto, { avattava = false, kaikkiAuki = false } = {}) {
+  const osastoOf = (r) => (r.p ? r.p.dep : r.dep);
   return tila.departments.map((d) => {
-    const osaston = tuotteet.filter((p) => p.dep === d.id);
+    const osaston = rivit.filter((r) => osastoOf(r) === d.id);
     if (!osaston.length) return "";
     if (!avattava) return `<div class="osasto-otsikko">${esc(d.name)}</div>${sisalto(osaston)}`;
-    const valittuja = osaston.filter((p) => tila.list[p.id]).length;
+    const valittuja = osaston.filter((p) => maaraListalla(p) > 0).length;
     const auki = kaikkiAuki || nakyma.avoimet.has(d.id);
     return `<details class="osasto" data-osasto="${d.id}" ${auki ? "open" : ""}>
       <summary>${esc(d.name)} <span class="himmea">${valittuja ? `${valittuja} valittu · ` : ""}${osaston.length}</span></summary>
@@ -396,55 +588,51 @@ function osastoittain(tuotteet, sisalto, { avattava = false, kaikkiAuki = false 
   }).join("");
 }
 
-function tuoteruutu(p) {
-  const n = tila.list[p.id]?.qty || 0;
-  return `<div class="tuote ${n ? "valittu" : ""}">
-    <button class="nimi" data-toiminto="maara" data-id="${esc(p.id)}" data-muutos="1">${esc(p.name)}</button>
-    <div class="maara">
-      <button aria-label="Vähennä" data-toiminto="maara" data-id="${esc(p.id)}" data-muutos="-1">−</button>
-      <b>${n}</b>
-      <button aria-label="Lisää" data-toiminto="maara" data-id="${esc(p.id)}" data-muutos="1">+</button>
-    </div>
-  </div>`;
+// Tuote sirupainikkeena: napautus lisää listalle; valittu tai muunnelmallinen avaa ikkunan.
+function tuotesiru(p) {
+  const n = maaraListalla(p);
+  const ryhma = p.variants.length > 0;
+  return `<button class="siru ${n ? "valittu" : ""} ${ryhma ? "ryhma" : ""}" data-toiminto="siru" data-id="${esc(p.id)}"
+    aria-label="${esc(p.name)}${ryhma ? `, ${p.variants.length} vaihtoehtoa` : ""}${n ? `, listalla ${n}` : ""}">${esc(p.name)}${n ? `<span class="lukumaara">${n}</span>` : ""}${ryhma ? `<span class="nuoli" aria-hidden="true">›</span>` : ""}</button>`;
 }
 
 function pankkirivi(p) {
-  const lisatieto = [p.brand, p.size].filter(Boolean).join(", ");
+  const lisatieto = [p.brand, p.size, p.variants.length ? `${p.variants.length} muunnelmaa` : ""].filter(Boolean).join(" · ");
   return `<div class="rivi">
-    <div class="teksti"><span>${esc(p.name)}</span>${p.hasImage ? `<span class="merkki">kuva</span>` : ""}
+    <div class="teksti" data-toiminto="muokkaaTuotetta" data-id="${esc(p.id)}"><span>${esc(p.name)}</span>${p.hasImage ? `<span class="merkki">kuva</span>` : ""}
       ${lisatieto ? `<small>${esc(lisatieto)}</small>` : ""}</div>
     <button class="ikoni" aria-label="Muokkaa" data-toiminto="muokkaaTuotetta" data-id="${esc(p.id)}">${ikoni("muokkaa")}</button>
   </div>`;
 }
 
-function tuotteenLisatiedot(p, x) {
+function rivinLisatiedot({ p, v }, x) {
   return [
-    [p.brand, p.size].filter(Boolean).join(", "),
+    v ? v.note : [p.brand, p.size].filter(Boolean).join(", "),
     x?.note,
     p.note,
     p.rule !== KORVATTAVUUS[0] ? p.rule : "",
   ].filter(Boolean).map(esc).join(" · ");
 }
 
-function listarivi(p) {
-  const x = tila.list[p.id];
-  const lisa = tuotteenLisatiedot(p, x);
+function listarivi(r) {
+  const x = tila.list[r.avain];
+  const lisa = rivinLisatiedot(r, x);
   return `<div class="rivi ${x.status === "done" ? "keratty" : ""} ${x.status === "missing" ? "puuttuu" : ""}">
-    <input type="checkbox" aria-label="Kerätty: ${esc(p.name)}" ${x.status === "done" ? "checked" : ""} data-toiminto="kerays" data-id="${esc(p.id)}">
-    <div class="teksti" data-toiminto="tuoteinfo" data-id="${esc(p.id)}">
-      <span>${esc(p.name)}</span>${x.qty > 1 ? ` <b>× ${x.qty}</b>` : ""}
-      ${p.rule === "Juuri tämä tuote" ? `<span class="merkki varoitus">juuri tämä</span>` : ""}
+    <input type="checkbox" aria-label="Kerätty: ${esc(riviNimi(r))}" ${x.status === "done" ? "checked" : ""} data-toiminto="kerays" data-avain="${esc(r.avain)}">
+    <div class="teksti" data-toiminto="tuoteinfo" data-avain="${esc(r.avain)}">
+      <span>${r.v ? `${esc(r.p.name)}: <b>${esc(r.v.name)}</b>` : esc(r.p.name)}</span>${x.qty > 1 ? ` <b>× ${x.qty}</b>` : ""}
+      ${r.p.rule === "Juuri tämä tuote" ? `<span class="merkki varoitus">juuri tämä</span>` : ""}
       ${lisa ? `<small>${lisa}</small>` : ""}
     </div>
-    <button class="ikoni" aria-label="Tiedot" data-toiminto="tuoteinfo" data-id="${esc(p.id)}">${ikoni("info")}</button>
+    <button class="ikoni" aria-label="Tiedot" data-toiminto="tuoteinfo" data-avain="${esc(r.avain)}">${ikoni("info")}</button>
   </div>`;
 }
 
 function piirraKauppa() {
   const t = nakyma.tyyppi;
-  const etsittavat = listanTuotteet(t, (x) => x.status === "open");
-  const puuttuvat = listanTuotteet(t, (x) => x.status === "missing");
-  const keratyt = listanTuotteet(t, (x) => x.status === "done");
+  const etsittavat = listanRivit(t, (x) => x.status === "open");
+  const puuttuvat = listanRivit(t, (x) => x.status === "missing");
+  const keratyt = listanRivit(t, (x) => x.status === "done");
   const kaikki = etsittavat.length + puuttuvat.length + keratyt.length;
 
   let html = tyyppivalinta();
@@ -461,12 +649,8 @@ function piirraKauppa() {
     ? osastoittain(etsittavat, (a) => a.map(listarivi).join(""))
     : `<div class="tyhja">Kaikki löydetyt tuotteet kerätty.</div>`;
 
-  if (puuttuvat.length) {
-    html += `<div class="osasto-otsikko">Ei löytynyt (${puuttuvat.length})</div>${puuttuvat.map(listarivi).join("")}`;
-  }
-  if (keratyt.length) {
-    html += `<details class="osasto"><summary>Kerätyt <span class="himmea">${keratyt.length}</span></summary>${keratyt.map(listarivi).join("")}</details>`;
-  }
+  if (puuttuvat.length) html += `<div class="osasto-otsikko">Ei löytynyt (${puuttuvat.length})</div>${puuttuvat.map(listarivi).join("")}`;
+  if (keratyt.length) html += `<details class="osasto"><summary>Kerätyt <span class="himmea">${keratyt.length}</span></summary>${keratyt.map(listarivi).join("")}</details>`;
   html += `<button class="ensisijainen leveä" style="margin-top:16px" data-toiminto="paataReissu" ${keratyt.length ? "" : "disabled"}>Päätä kauppareissu</button>
     <p class="himmea">Kerätyt siirtyvät historiaan. Löytymättömät ja keräämättömät jäävät listalle.</p>`;
   return html;
@@ -479,11 +663,15 @@ function reseptirivi(r) {
   </div>`;
 }
 
-function piirraReseptit() {
+function reseptiOsumat() {
   const haku = pieneksi(nakyma.haku.trim());
-  const reseptit = tila.recipes
+  return tila.recipes
     .filter((r) => !haku || pieneksi(`${r.name} ${r.lines.join(" ")}`).includes(haku))
     .sort((a, b) => a.name.localeCompare(b.name, "fi"));
+}
+
+function piirraReseptit() {
+  const reseptit = reseptiOsumat();
   return `${tila.recipes.length ? `<input id="reseptihaku" type="search" placeholder="Hae reseptiä tai ainesosaa" value="${esc(nakyma.haku)}" data-reseptihaku autocomplete="off">` : ""}
     <div class="rivi-painikkeet"><button data-toiminto="muokkaaReseptia">${ikoni("lisaa")} Uusi resepti</button></div>
     <div id="reseptilista">${reseptit.map(reseptirivi).join("") || `<div class="tyhja">${tila.recipes.length ? "Ei osumia." : "Ei vielä reseptejä."}</div>`}</div>
@@ -500,6 +688,23 @@ function piirraHistoria() {
     </details>`).join("");
 }
 
+function piirraYhteinenLista() {
+  if (!Synkka.saatavilla) {
+    return `<p class="himmea">Yhteistä listaa ei ole vielä otettu käyttöön. Ohjeet ovat tiedostossa SUPABASE_OHJE.md.</p>`;
+  }
+  if (Synkka.kaytossa) {
+    return `<p class="himmea" id="synkkatila">${synkkaTilanneHtml()}</p>
+      <p>Kirjautuneena: <b>${esc(Synkka.kayttaja || "")}</b></p>
+      <div class="rivi-painikkeet">
+        <button data-toiminto="synkronoiNyt">${ikoni("uudelleen")} Synkronoi nyt</button>
+        ${Synkka.tilanne === "virhe" ? `<button data-toiminto="naytaKirjautuminen">Kirjaudu uudelleen</button>` : ""}
+        <button class="vaara" data-toiminto="kirjauduUlos">Kirjaudu ulos</button>
+      </div>`;
+  }
+  return `<p class="himmea">Kirjaudu, niin ostoslista, tuotteet, reseptit ja historia jaetaan kotitalouden kesken.</p>
+    <button class="ensisijainen leveä" data-toiminto="naytaKirjautuminen">${ikoni("pilvi")} Kirjaudu yhteiseen listaan</button>`;
+}
+
 function piirraAsetukset() {
   const osastorivit = (tyyppi) => tila.departments.filter((d) => d.type === tyyppi).map((d, i, a) => `
     <div class="rivi">
@@ -510,6 +715,9 @@ function piirraAsetukset() {
     </div>`).join("");
 
   return `
+    <h2>Yhteinen lista</h2>
+    ${piirraYhteinenLista()}
+
     <h2>Kauppa</h2>
     <label>Kaupan nimi etusivulla<input id="kaupanNimi" value="${esc(tila.settings.storeName)}" data-asetus="storeName"></label>
 
@@ -535,30 +743,34 @@ function piirraAsetukset() {
 async function paivitaTallennustila() {
   const kentta = $("tallennustila");
   if (!kentta) return;
-  const kuvia = tila.products.filter((p) => p.hasImage).length;
+  const kuvia = tila.products.reduce((s, p) => s + (p.hasImage ? 1 : 0) + p.variants.filter((v) => v.hasImage).length, 0);
   let osa = `${tila.products.length} tuotetta, ${kuvia} kuvaa, ${tila.recipes.length} reseptiä.`;
   try {
     const arvio = await navigator.storage?.estimate?.();
     if (arvio?.usage != null) osa += ` Käytössä noin ${(arvio.usage / 1048576).toFixed(1)} Mt.`;
     const pysyva = await navigator.storage?.persisted?.();
-    if (pysyva === false) osa += " Selain voi poistaa tiedot tilan loppuessa – vie varmuuskopio säännöllisesti.";
+    if (pysyva === false && !Synkka.kaytossa) osa += " Selain voi poistaa tiedot tilan loppuessa – vie varmuuskopio säännöllisesti.";
   } catch { /* ei tukea */ }
-  kentta.textContent = osa;
+  if ($("tallennustila")) $("tallennustila").textContent = osa;
 }
 
 // ---------------------------------------------------------------------------
 // Dialogit ja ilmoitukset
 // ---------------------------------------------------------------------------
 
-function avaaDialogi(html) {
+function avaaDialogi(html, { sailytaKohta = false, merkki = "" } = {}) {
   const d = $("dialogi");
+  const y = d.scrollTop;
   d.innerHTML = html;
+  d.dataset.muunnelmat = merkki;
   if (!d.open) d.showModal();
-  d.scrollTop = 0;
+  d.scrollTop = sailytaKohta ? y : 0;
 }
 
 function suljeDialogi() {
-  $("dialogi").close();
+  const d = $("dialogi");
+  d.dataset.muunnelmat = "";
+  d.close();
 }
 
 let ilmoitusAjastin;
@@ -580,36 +792,94 @@ function osastovalinta(id, valittu, { tyhja } = {}) {
   </select>`;
 }
 
-// --- Tuotteen tiedot ostoslistalta ---
-async function naytaTuoteinfo(id) {
-  const p = tuote(id);
-  const x = tila.list[id];
-  if (!p || !x) return;
-  const kuva = p.hasImage ? await Kuvat.osoite(p.id) : null;
+async function kuvaOsoite(kuvaAvain, olio) {
+  if (!olio?.hasImage) return null;
+  await Synkka.varmistaKuva(kuvaAvain, olio.imageVersion);
+  return Kuvat.osoite(kuvaAvain);
+}
+
+// --- Muunnelmien valinta lisäysnäkymässä ---
+async function avaaMuunnelmat(pid, { sailytaKohta = false } = {}) {
+  const p = tuote(pid);
+  if (!p) return;
+  const rivi = async (k, nimi, lisa, kuvaOlio) => {
+    const x = tila.list[k];
+    const n = x && x.status !== "done" ? x.qty : 0;
+    const kuva = kuvaOlio ? await kuvaOsoite(k, kuvaOlio) : null;
+    return `<div class="muunnelmarivi ${n ? "valittu" : ""}">
+      ${kuva ? `<img class="pikkukuva" src="${esc(kuva)}" alt="">` : ""}
+      <div class="teksti"><span>${esc(nimi)}</span>${lisa ? `<small>${esc(lisa)}</small>` : ""}</div>
+      ${n
+        ? `<div class="maara"><button aria-label="Vähennä" data-toiminto="muunnelmaMaara" data-avain="${esc(k)}" data-muutos="-1">−</button><b>${n}</b><button aria-label="Lisää" data-toiminto="muunnelmaMaara" data-avain="${esc(k)}" data-muutos="1">+</button></div>`
+        : `<button class="pyorea" aria-label="Lisää ${esc(nimi)}" data-toiminto="muunnelmaMaara" data-avain="${esc(k)}" data-muutos="1">+</button>`}
+    </div>`;
+  };
+  const rivit = [await rivi(p.id, `Mikä tahansa ${pieneksi(p.name)}`, "vapaa valinta", null)];
+  for (const v of p.variants) rivit.push(await rivi(avain(p.id, v.id), v.name, v.note, v));
   avaaDialogi(`
     <h2>${esc(p.name)}</h2>
+    <p class="himmea">Valitse yksi tai useampi.</p>
+    ${rivit.join("")}
+    <div class="dialogi-alapalkki">
+      <button class="ensisijainen" data-toiminto="suljeDialogi">Valmis</button>
+      <button data-toiminto="avaaMuunnelmienHallinta" data-id="${esc(p.id)}">${ikoni("muunnelmat")} Muokkaa vaihtoehtoja</button>
+    </div>`, { sailytaKohta, merkki: p.id });
+}
+
+// --- Määräikkuna yksittäiselle tuotteelle lisäysnäkymässä ---
+function avaaMaaraikkuna(k) {
+  const r = pura(k);
+  const x = tila.list[k];
+  if (!r || !x) return;
+  avaaDialogi(`
+    <h2>${esc(riviNimi(r))}</h2>
+    ${[r.p.brand, r.p.size].some(Boolean) ? `<p class="himmea">${esc([r.p.brand, r.p.size].filter(Boolean).join(", "))}</p>` : ""}
+    <div class="maara iso">
+      <button aria-label="Vähennä" data-toiminto="infoMaara" data-muutos="-1">−</button>
+      <input id="infoMaara" type="number" inputmode="numeric" min="1" max="999" value="${x.qty}" aria-label="Määrä">
+      <button aria-label="Lisää" data-toiminto="infoMaara" data-muutos="1">+</button>
+    </div>
+    <label>Ohje tälle kerralle<input id="infoOhje" value="${esc(x.note)}" placeholder="esim. iso pakkaus"></label>
+    <div class="dialogi-alapalkki">
+      <button class="ensisijainen" data-toiminto="tallennaMaara" data-avain="${esc(k)}">Valmis</button>
+      <button class="vaara" data-toiminto="poistaSirulta" data-avain="${esc(k)}">Poista listalta</button>
+    </div>
+    <div class="dialogi-alapalkki">
+      <button data-toiminto="muokkaaTuotetta" data-id="${esc(r.p.id)}">${ikoni("muokkaa")} Tuotetiedot</button>
+      <button data-toiminto="suljeDialogi">Peruuta</button>
+    </div>`);
+}
+
+// --- Tuotteen tiedot ostoslistalta ---
+async function naytaTuoteinfo(k) {
+  const r = pura(k);
+  const x = tila.list[k];
+  if (!r || !x) return;
+  const { p, v } = r;
+  const kuva = (v && v.hasImage) ? await kuvaOsoite(k, v) : await kuvaOsoite(p.id, p);
+  avaaDialogi(`
+    <h2>${esc(riviNimi(r))}</h2>
     ${kuva ? `<img class="tuotekuva" src="${esc(kuva)}" alt="">` : ""}
+    ${v?.note ? `<p>${esc(v.note)}</p>` : ""}
     ${[p.brand, p.size].some(Boolean) ? `<p>${esc([p.brand, p.size].filter(Boolean).join(", "))}</p>` : ""}
     <p><span class="merkki ${p.rule === "Juuri tämä tuote" ? "varoitus" : ""}">${esc(p.rule)}</span></p>
     ${p.note ? `<p>${esc(p.note)}</p>` : ""}
     ${onLinkki(p.url) ? `<p><a href="${esc(p.url)}" target="_blank" rel="noopener">Avaa tuotesivu</a></p>` : ""}
-    <label>Määrä
-      <div class="maara" style="margin:4px 0 10px">
-        <button data-toiminto="infoMaara" data-muutos="-1">−</button>
-        <input id="infoMaara" type="number" inputmode="numeric" min="1" max="999" value="${x.qty}" style="text-align:center;margin:0 8px">
-        <button data-toiminto="infoMaara" data-muutos="1">+</button>
-      </div>
-    </label>
+    <div class="maara iso">
+      <button aria-label="Vähennä" data-toiminto="infoMaara" data-muutos="-1">−</button>
+      <input id="infoMaara" type="number" inputmode="numeric" min="1" max="999" value="${x.qty}" aria-label="Määrä">
+      <button aria-label="Lisää" data-toiminto="infoMaara" data-muutos="1">+</button>
+    </div>
     <label>Ohje tälle kerralle<input id="infoOhje" value="${esc(x.note)}" placeholder="esim. iso pakkaus"></label>
     <div class="dialogi-alapalkki">
-      <button class="ensisijainen" data-toiminto="tallennaInfo" data-id="${esc(id)}">Tallenna</button>
+      <button class="ensisijainen" data-toiminto="tallennaInfo" data-avain="${esc(k)}">Tallenna</button>
       ${x.status === "missing"
-        ? `<button data-toiminto="asetaTila" data-id="${esc(id)}" data-tila="open">Etsi uudelleen</button>`
-        : `<button data-toiminto="asetaTila" data-id="${esc(id)}" data-tila="missing">Ei löytynyt</button>`}
+        ? `<button data-toiminto="asetaTila" data-avain="${esc(k)}" data-tila="open">Etsi uudelleen</button>`
+        : `<button data-toiminto="asetaTila" data-avain="${esc(k)}" data-tila="missing">Ei löytynyt</button>`}
     </div>
     <div class="dialogi-alapalkki">
-      <button data-toiminto="muokkaaTuotetta" data-id="${esc(id)}">${ikoni("muokkaa")} Muokkaa tuotetta</button>
-      <button class="vaara" data-toiminto="poistaListalta" data-id="${esc(id)}">Poista listalta</button>
+      <button data-toiminto="muokkaaTuotetta" data-id="${esc(p.id)}">${ikoni("muokkaa")} Muokkaa tuotetta</button>
+      <button class="vaara" data-toiminto="poistaListalta" data-avain="${esc(k)}">Poista listalta</button>
     </div>
     <div class="dialogi-alapalkki"><button data-toiminto="suljeDialogi">Sulje</button></div>`);
 }
@@ -619,11 +889,14 @@ async function muokkaaTuotetta(id, oletusnimi = "") {
   const olemassa = tuote(id);
   const oletusosasto = (tila.departments.find((d) => d.type === nakyma.tyyppi) || tila.departments[0]).id;
   const p = olemassa || uusiTuote({ name: oletusnimi, dep: oletusosasto });
-  const kuva = p.hasImage ? await Kuvat.osoite(p.id) : null;
+  const kuva = await kuvaOsoite(p.id, p);
   avaaDialogi(`
     <h2>${olemassa ? "Muokkaa tuotetta" : "Uusi tuote"}</h2>
     <label>Nimi<input id="tNimi" value="${esc(p.name)}" maxlength="120"></label>
     <label>Osasto${osastovalinta("tOsasto", p.dep)}</label>
+    <button class="leveä muunnelmapainike" data-toiminto="tallennaTuote" data-id="${esc(olemassa ? p.id : "")}" data-jatka="muunnelmat">
+      ${ikoni("muunnelmat")} <span>Muunnelmat${p.variants.length ? ` (${p.variants.length})` : ""}<small>esim. eri shampoot tai leivät</small></span> ›
+    </button>
     <label>Merkki ja malli<input id="tMerkki" value="${esc(p.brand)}" placeholder="esim. Valio Eila"></label>
     <label>Pakkauskoko<input id="tKoko" value="${esc(p.size)}" placeholder="esim. 1 l"></label>
     <label>Korvattavuus<select id="tSaanto">${KORVATTAVUUS.map((s) => `<option ${p.rule === s ? "selected" : ""}>${s}</option>`).join("")}</select></label>
@@ -631,7 +904,7 @@ async function muokkaaTuotetta(id, oletusnimi = "") {
     <label>Hakusanat<input id="tHaku" value="${esc(p.alias)}" placeholder="muut nimet, välilyönnillä erotettuna"></label>
     <label>Tuotesivun linkki<input id="tLinkki" type="url" value="${esc(p.url)}" placeholder="https://"></label>
     ${kuva ? `<img class="tuotekuva" src="${esc(kuva)}" alt="">
-      <div class="rivi"><input type="checkbox" id="tPoistaKuva"><div class="teksti">Poista kuva</div></div>` : ""}
+      <div class="rivi"><input type="checkbox" id="tPoistaKuva"><label for="tPoistaKuva" class="teksti" style="font-size:16px;color:inherit">Poista kuva</label></div>` : ""}
     <label>${kuva ? "Vaihda kuva" : "Tuotekuva"}<input id="tKuva" type="file" accept="image/*"></label>
     <div class="dialogi-alapalkki">
       <button class="ensisijainen" data-toiminto="tallennaTuote" data-id="${esc(olemassa ? p.id : "")}">Tallenna</button>
@@ -640,15 +913,34 @@ async function muokkaaTuotetta(id, oletusnimi = "") {
     ${olemassa ? `<div class="dialogi-alapalkki"><button class="vaara" data-toiminto="poistaTuote" data-id="${esc(p.id)}">${ikoni("roskakori")} Poista tuote pankista</button></div>` : ""}`);
 }
 
-async function tallennaTuote(id) {
+// Tallentaa kuvan valitusta tiedostokentästä tai poistaa sen. Palauttaa päivitetyt kuvakentät.
+async function kasitteleKuva(kuvaAvain, tiedostoKentta, poistoKentta, olio) {
+  const tiedosto = tiedostoKentta?.files?.[0];
+  if (tiedosto) {
+    await Kuvat.tallenna(kuvaAvain, await Kuvat.pakkaa(tiedosto));
+    const versio = uusiKuvaversio();
+    Synkka.kirjaaKuva(kuvaAvain, versio);
+    return { hasImage: true, imageVersion: versio };
+  }
+  if (poistoKentta?.checked) {
+    await Kuvat.poista(kuvaAvain);
+    Synkka.kirjaaKuva(kuvaAvain, null);
+    return { hasImage: false, imageVersion: "" };
+  }
+  return { hasImage: olio.hasImage, imageVersion: olio.imageVersion };
+}
+
+async function tallennaTuote(id, jatka) {
   const nimi = $("tNimi").value.trim();
   if (!nimi) { ilmoita("Anna tuotteelle nimi."); $("tNimi").focus(); return; }
   const vanha = tuote(id);
+  const dep = Number($("tOsasto").value);
   const p = uusiTuote({
     ...(vanha || {}),
     id: vanha ? vanha.id : uusiId(),
+    ord: vanha ? vanha.ord : Math.max(0, ...tila.products.filter((q) => q.dep === dep).map((q) => q.ord + 1)),
     name: nimi,
-    dep: Number($("tOsasto").value),
+    dep,
     brand: $("tMerkki").value.trim(),
     size: $("tKoko").value.trim(),
     rule: $("tSaanto").value,
@@ -656,22 +948,16 @@ async function tallennaTuote(id) {
     alias: $("tHaku").value.trim(),
     url: $("tLinkki").value.trim(),
   });
-  const tiedosto = $("tKuva").files[0];
   try {
-    if (tiedosto) {
-      await Kuvat.tallenna(p.id, await Kuvat.pakkaa(tiedosto));
-      p.hasImage = true;
-    } else if ($("tPoistaKuva")?.checked) {
-      await Kuvat.poista(p.id);
-      p.hasImage = false;
-    }
-  } catch (e) {
+    Object.assign(p, await kasitteleKuva(p.id, $("tKuva"), $("tPoistaKuva"), p));
+  } catch {
     ilmoita("Kuvan tallennus epäonnistui. Muut tiedot tallennettiin.");
   }
   if (vanha) Object.assign(vanha, p);
   else tila.products.push(p);
-  suljeDialogi();
   tallenna();
+  if (jatka === "muunnelmat") { avaaMuunnelmienHallinta(p.id); return; }
+  suljeDialogi();
   ilmoita(vanha ? "Tuote tallennettu." : `${p.name} lisätty tuotepankkiin.`);
 }
 
@@ -679,11 +965,92 @@ async function poistaTuote(id) {
   const p = tuote(id);
   if (!p || !confirm(`Poistetaanko ${p.name} tuotepankista?`)) return;
   tila.products = tila.products.filter((x) => x.id !== id);
-  delete tila.list[id];
+  for (const k of tuotteenAvaimet(p)) {
+    delete tila.list[k];
+    Kuvat.poista(k).catch(() => {});
+  }
   for (const r of tila.recipes) for (const [rivi, pid] of Object.entries(r.links)) if (pid === id) delete r.links[rivi];
-  if (p.hasImage) await Kuvat.poista(id).catch(() => {});
   suljeDialogi();
   tallenna();
+}
+
+// --- Muunnelmien hallinta ---
+function avaaMuunnelmienHallinta(pid) {
+  const p = tuote(pid);
+  if (!p) return;
+  avaaDialogi(`
+    <h2>${esc(p.name)}: muunnelmat</h2>
+    <p class="himmea">Muunnelmat ovat saman tuotteen eri vaihtoehtoja, esimerkiksi eri shampoot. Lisäysnäkymässä tuotetta napauttamalla voi valita muunnelman tai minkä tahansa.</p>
+    ${p.variants.map((v, i) => `
+      <div class="rivi">
+        <div class="teksti" data-toiminto="muokkaaMuunnelmaa" data-id="${esc(p.id)}" data-muunnelma="${esc(v.id)}"><span>${esc(v.name)}</span>${v.hasImage ? `<span class="merkki">kuva</span>` : ""}${v.note ? `<small>${esc(v.note)}</small>` : ""}</div>
+        <button class="ikoni" aria-label="Siirrä ylös" data-toiminto="siirraMuunnelma" data-id="${esc(p.id)}" data-muunnelma="${esc(v.id)}" data-suunta="-1" ${i === 0 ? "disabled" : ""}>${ikoni("ylos")}</button>
+        <button class="ikoni" aria-label="Muokkaa" data-toiminto="muokkaaMuunnelmaa" data-id="${esc(p.id)}" data-muunnelma="${esc(v.id)}">${ikoni("muokkaa")}</button>
+      </div>`).join("") || `<div class="tyhja">Ei vielä muunnelmia.</div>`}
+    <div class="dialogi-alapalkki">
+      <button class="ensisijainen" data-toiminto="muokkaaMuunnelmaa" data-id="${esc(p.id)}">${ikoni("lisaa")} Lisää muunnelma</button>
+    </div>
+    <div class="dialogi-alapalkki">
+      <button data-toiminto="muokkaaTuotetta" data-id="${esc(p.id)}">‹ Takaisin tuotteeseen</button>
+      <button data-toiminto="suljeDialogi">Valmis</button>
+    </div>`);
+}
+
+async function muokkaaMuunnelmaa(pid, vid) {
+  const p = tuote(pid);
+  const v = p?.variants.find((x) => x.id === vid);
+  const kuva = v ? await kuvaOsoite(avain(pid, vid), v) : null;
+  avaaDialogi(`
+    <h2>${v ? "Muokkaa muunnelmaa" : `Uusi muunnelma: ${esc(p.name)}`}</h2>
+    <label>Nimi<input id="mNimi" value="${esc(v?.name)}" maxlength="120" placeholder="esim. Elvital punainen"></label>
+    <label>Tarkenne<input id="mOhje" value="${esc(v?.note)}" placeholder="esim. 400 ml, värjätyille hiuksille"></label>
+    ${kuva ? `<img class="tuotekuva" src="${esc(kuva)}" alt="">
+      <div class="rivi"><input type="checkbox" id="mPoistaKuva"><label for="mPoistaKuva" class="teksti" style="font-size:16px;color:inherit">Poista kuva</label></div>` : ""}
+    <label>${kuva ? "Vaihda kuva" : "Kuva"}<input id="mKuva" type="file" accept="image/*"></label>
+    <div class="dialogi-alapalkki">
+      <button class="ensisijainen" data-toiminto="tallennaMuunnelma" data-id="${esc(pid)}" data-muunnelma="${esc(v?.id || "")}">Tallenna</button>
+      <button data-toiminto="avaaMuunnelmienHallinta" data-id="${esc(pid)}">Peruuta</button>
+    </div>
+    ${v ? `<div class="dialogi-alapalkki"><button class="vaara" data-toiminto="poistaMuunnelma" data-id="${esc(pid)}" data-muunnelma="${esc(v.id)}">${ikoni("roskakori")} Poista muunnelma</button></div>` : ""}`);
+  $("mNimi").focus();
+}
+
+async function tallennaMuunnelma(pid, vid) {
+  const p = tuote(pid);
+  const nimi = $("mNimi").value.trim();
+  if (!nimi) { ilmoita("Anna muunnelmalle nimi."); return; }
+  const vanha = p.variants.find((x) => x.id === vid);
+  const v = uusiMuunnelma({ ...(vanha || {}), id: vanha ? vanha.id : uusiId(), name: nimi, note: $("mOhje").value.trim() });
+  try {
+    Object.assign(v, await kasitteleKuva(avain(pid, v.id), $("mKuva"), $("mPoistaKuva"), v));
+  } catch {
+    ilmoita("Kuvan tallennus epäonnistui.");
+  }
+  if (vanha) Object.assign(vanha, v);
+  else p.variants.push(v);
+  tallenna();
+  avaaMuunnelmienHallinta(pid);
+}
+
+function poistaMuunnelma(pid, vid) {
+  const p = tuote(pid);
+  const v = p?.variants.find((x) => x.id === vid);
+  if (!v || !confirm(`Poistetaanko muunnelma ${v.name}?`)) return;
+  p.variants = p.variants.filter((x) => x.id !== vid);
+  delete tila.list[avain(pid, vid)];
+  Kuvat.poista(avain(pid, vid)).catch(() => {});
+  tallenna();
+  avaaMuunnelmienHallinta(pid);
+}
+
+function siirraMuunnelma(pid, vid, suunta) {
+  const p = tuote(pid);
+  const i = p.variants.findIndex((x) => x.id === vid);
+  const j = i + suunta;
+  if (i < 0 || j < 0 || j >= p.variants.length) return;
+  [p.variants[i], p.variants[j]] = [p.variants[j], p.variants[i]];
+  tallenna();
+  avaaMuunnelmienHallinta(pid);
 }
 
 // --- Reseptit ---
@@ -743,9 +1110,7 @@ function arvaaTuote(rivi) {
     const ehdokkaat = [p.name, ...p.alias.split(/\s+/)].map(pieneksi).filter(Boolean);
     for (const e of ehdokkaat) {
       const runko = e.length > 4 ? e.replace(/(t|et|at|ät)$/, "") : e;
-      const osuu = runko.length >= 4
-        ? kokoRivi.includes(runko)
-        : sanat.includes(runko);
+      const osuu = runko.length >= 4 ? kokoRivi.includes(runko) : sanat.includes(runko);
       if (osuu && runko.length > parasPituus) { paras = p; parasPituus = runko.length; }
     }
   }
@@ -757,7 +1122,7 @@ function tuotevalinta(i, valittu) {
     <option value="">— Valitse tuote —</option>
     <option value="__uusi" ${valittu === "__uusi" ? "selected" : ""}>+ Lisää uutena tuotteena</option>
     ${tila.departments.filter((d) => d.type === "kauppa").map((d) => {
-      const tuotteet = tila.products.filter((p) => p.dep === d.id);
+      const tuotteet = tuotteetJarjestyksessa(tila.products.filter((p) => p.dep === d.id));
       return tuotteet.length ? `<optgroup label="${esc(d.name)}">${tuotteet.map((p) => `<option value="${esc(p.id)}" ${p.id === valittu ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</optgroup>` : "";
     }).join("")}
   </select>`;
@@ -812,11 +1177,11 @@ function lisaaReseptista(id) {
   for (const v of valinnat) {
     let pid = v.id;
     if (v.uusi) {
-      const p = uusiTuote(v.uusi);
+      const p = uusiTuote({ ...v.uusi, ord: Math.max(0, ...tila.products.filter((q) => q.dep === v.uusi.dep).map((q) => q.ord + 1)) });
       tila.products.push(p);
       pid = p.id;
     }
-    r.links[v.rivi] = pid; // muistetaan valinta seuraavaa kertaa varten
+    r.links[v.rivi] = pid;
     const ohje = `${r.name}: ${v.rivi}`;
     const x = tila.list[pid];
     if (x && x.status !== "done") {
@@ -833,6 +1198,13 @@ function lisaaReseptista(id) {
 }
 
 // --- Historia ---
+function historianRivi(x) {
+  return pura(x.id) || (() => {
+    const p = tila.products.find((q) => q.name === x.name);
+    return p ? { avain: p.id, p, v: null } : null;
+  })();
+}
+
 function historiaListalle(id) {
   const h = tila.history.find((x) => x.id === id);
   if (!h) return;
@@ -841,11 +1213,12 @@ function historiaListalle(id) {
     <p class="himmea">${esc(paivays(h.date))}</p>
     <div class="rivi-painikkeet"><button data-toiminto="valitseKaikki">Valitse kaikki</button></div>
     ${h.items.map((x, i) => {
-      const olemassa = tuote(x.id) || tila.products.find((p) => p.name === x.name);
+      const r = historianRivi(x);
+      const nyt = r && tila.list[r.avain];
       return `<div class="rivi">
-        <input type="checkbox" id="hValitse${i}" data-valinta ${olemassa ? "" : "disabled"}>
+        <input type="checkbox" id="hValitse${i}" data-valinta ${r ? "" : "disabled"}>
         <label for="hValitse${i}" class="teksti" style="font-size:16px;color:inherit">${esc(x.name)}${x.qty > 1 ? ` × ${x.qty}` : ""}
-          ${olemassa ? (tila.list[olemassa.id] && tila.list[olemassa.id].status !== "done" ? `<small>Jo listalla</small>` : "") : `<small>Tuote poistettu pankista</small>`}</label>
+          ${r ? (nyt && nyt.status !== "done" ? `<small>Jo listalla</small>` : "") : `<small>Tuote poistettu pankista</small>`}</label>
       </div>`;
     }).join("")}
     <div class="dialogi-alapalkki">
@@ -859,11 +1232,11 @@ function lisaaHistoriasta(id) {
   let n = 0;
   h.items.forEach((x, i) => {
     if (!$(`hValitse${i}`)?.checked) return;
-    const p = tuote(x.id) || tila.products.find((q) => q.name === x.name);
-    if (!p) return;
-    const nykyinen = tila.list[p.id];
+    const r = historianRivi(x);
+    if (!r) return;
+    const nykyinen = tila.list[r.avain];
     if (nykyinen && nykyinen.status !== "done") return;
-    tila.list[p.id] = { qty: x.qty, status: "open", note: "" };
+    tila.list[r.avain] = { qty: x.qty, status: "open", note: "" };
     n++;
   });
   suljeDialogi();
@@ -887,10 +1260,7 @@ function muokkaaOsastoa(id) {
     ${d ? `<h2 style="margin-top:20px">Poista osasto</h2>
       ${tuotteita ? `<label>Siirrä osaston ${tuotteita} tuotetta osastolle${osastovalinta("oKohde", null, { tyhja: "— Valitse osasto —" })}</label>` : ""}
       <button class="vaara leveä" data-toiminto="poistaOsasto" data-id="${d.id}">${ikoni("roskakori")} Poista osasto</button>` : ""}`);
-  if (d && $("oKohde")) {
-    const oma = $("oKohde").querySelector(`option[value="${d.id}"]`);
-    if (oma) oma.remove();
-  }
+  if (d && $("oKohde")) $("oKohde").querySelector(`option[value="${d.id}"]`)?.remove();
 }
 
 function tallennaOsasto(id) {
@@ -902,7 +1272,12 @@ function tallennaOsasto(id) {
     d.name = nimi;
     d.type = tyyppi;
   } else {
-    tila.departments.push({ id: Math.max(-1, ...tila.departments.map((x) => x.id)) + 1, name: nimi, type: tyyppi });
+    tila.departments.push({
+      id: Math.max(-1, ...tila.departments.map((x) => x.id)) + 1,
+      name: nimi,
+      type: tyyppi,
+      ord: Math.max(-1, ...tila.departments.map((x) => x.ord)) + 1,
+    });
   }
   suljeDialogi();
   tallenna();
@@ -928,11 +1303,12 @@ function poistaOsasto(id) {
 function siirraOsasto(id, suunta) {
   const d = osasto(id);
   const samat = tila.departments.filter((x) => x.type === d.type);
-  const j = samat.indexOf(d) + suunta;
-  if (j < 0 || j >= samat.length) return;
-  const a = tila.departments.indexOf(d);
-  const b = tila.departments.indexOf(samat[j]);
-  [tila.departments[a], tila.departments[b]] = [tila.departments[b], tila.departments[a]];
+  const toinen = samat[samat.indexOf(d) + suunta];
+  if (!toinen) return;
+  // Järjestys on ord-kentässä, jotta se synkronoituu laitteiden välillä.
+  [d.ord, toinen.ord] = [toinen.ord, d.ord];
+  if (d.ord === toinen.ord) d.ord += suunta;
+  tila.departments.sort((a, b) => a.ord - b.ord);
   tallenna();
 }
 
@@ -940,19 +1316,20 @@ function siirraOsasto(id, suunta) {
 async function jaaLista() {
   const t = nakyma.tyyppi;
   const otsikko = t === "apteekki" ? "Apteekki" : `Kauppalista – ${tila.settings.storeName}`;
+  const rivit = listanRivit(t, (x) => x.status !== "done");
   const osat = tila.departments.filter((d) => d.type === t).map((d) => {
-    const tuotteet = tila.products.filter((p) => p.dep === d.id && tila.list[p.id] && tila.list[p.id].status !== "done");
-    if (!tuotteet.length) return "";
-    return `${d.name}\n` + tuotteet.map((p) => {
-      const x = tila.list[p.id];
+    const osaston = rivit.filter((r) => r.p.dep === d.id);
+    if (!osaston.length) return "";
+    return `${d.name}\n` + osaston.map((r) => {
+      const x = tila.list[r.avain];
       const lisa = [
-        [p.brand, p.size].filter(Boolean).join(", "),
+        r.v ? r.v.note : [r.p.brand, r.p.size].filter(Boolean).join(", "),
         x.note,
-        p.note,
-        p.rule !== KORVATTAVUUS[0] ? p.rule.toLowerCase() : "",
+        r.p.note,
+        r.p.rule !== KORVATTAVUUS[0] ? r.p.rule.toLowerCase() : "",
         x.status === "missing" ? "ei löytynyt viimeksi" : "",
       ].filter(Boolean).join("; ");
-      return `- ${p.name}${x.qty > 1 ? ` × ${x.qty}` : ""}${lisa ? ` (${lisa})` : ""}${onLinkki(p.url) ? ` ${p.url}` : ""}`;
+      return `- ${riviNimi(r)}${x.qty > 1 ? ` × ${x.qty}` : ""}${lisa ? ` (${lisa})` : ""}${onLinkki(r.p.url) ? ` ${r.p.url}` : ""}`;
     }).join("\n");
   }).filter(Boolean);
   const viesti = `${otsikko}\n\n${osat.join("\n\n")}`;
@@ -973,34 +1350,42 @@ async function jaaLista() {
 // --- Kauppareissun päättäminen ---
 function paataReissu() {
   const t = nakyma.tyyppi;
-  const keratyt = listanTuotteet(t, (x) => x.status === "done");
+  const keratyt = listanRivit(t, (x) => x.status === "done");
   if (!keratyt.length) return;
   if (!confirm(`Siirretäänkö ${keratyt.length} kerättyä tuotetta historiaan?`)) return;
   tila.history.unshift({
     id: uusiId(),
     date: new Date().toISOString(),
     type: t,
-    items: keratyt.map((p) => ({ id: p.id, name: p.name, qty: tila.list[p.id].qty, note: tila.list[p.id].note })),
+    items: keratyt.map((r) => ({ id: r.avain, name: riviNimi(r), qty: tila.list[r.avain].qty, note: tila.list[r.avain].note })),
   });
   tila.history = tila.history.slice(0, HISTORIAN_ENIMMAISMAARA);
-  keratyt.forEach((p) => delete tila.list[p.id]);
-  // Löytymättömät palaavat etsittäviksi seuraavaa kertaa varten.
-  listanTuotteet(t, (x) => x.status === "missing").forEach((p) => { tila.list[p.id].status = "open"; });
+  keratyt.forEach((r) => delete tila.list[r.avain]);
+  listanRivit(t, (x) => x.status === "missing").forEach((r) => { tila.list[r.avain].status = "open"; });
   tallenna();
   ilmoita("Kauppareissu tallennettu historiaan.");
 }
 
 // --- Varmuuskopio ---
+function kaikkiKuvaavaimet() {
+  const avaimet = [];
+  for (const p of tila.products) {
+    if (p.hasImage) avaimet.push(p.id);
+    for (const v of p.variants) if (v.hasImage) avaimet.push(avain(p.id, v.id));
+  }
+  return avaimet;
+}
+
 async function vieVarmuuskopio() {
   ilmoita("Valmistellaan varmuuskopiota…", { kesto: 0 });
   const kuvat = {};
-  for (const p of tila.products.filter((x) => x.hasImage)) {
+  for (const k of kaikkiKuvaavaimet()) {
     try {
-      const blob = await Kuvat.hae(p.id);
-      if (blob) kuvat[p.id] = await Kuvat.blobDataUrliksi(blob);
+      const blob = await Kuvat.hae(k);
+      if (blob) kuvat[k] = await Kuvat.blobDataUrliksi(blob);
     } catch { /* ohitetaan puuttuva kuva */ }
   }
-  const sisalto = { sovellus: "kauppalista", versio: 2, viety: new Date().toISOString(), tila, kuvat };
+  const sisalto = { sovellus: "kauppalista", versio: 3, viety: new Date().toISOString(), tila, kuvat };
   const blob = new Blob([JSON.stringify(sisalto)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1023,30 +1408,93 @@ async function palautaVarmuuskopio(tiedosto) {
       tulos = normalisoi(data.tila);
       kuvat = data.kuvat && typeof data.kuvat === "object" ? data.kuvat : {};
     } else {
-      tulos = normalisoi(data); // ChatGPT-prototyypin varmuuskopio
+      tulos = normalisoi(data);
     }
   } catch (e) {
     ilmoita(`Virheellinen varmuuskopio: ${e.message}`, { kesto: 6000 });
     return;
   }
   const t = tulos.tila;
-  if (!confirm(`Korvataanko nykyiset tiedot varmuuskopiolla?\n\n${t.products.length} tuotetta, ${t.recipes.length} reseptiä, ${t.history.length} historiamerkintää.`)) return;
+  const varoitus = Synkka.kaytossa ? "\n\nHuom: palautus korvaa myös yhteisen listan tiedot toisella laitteella." : "";
+  if (!confirm(`Korvataanko nykyiset tiedot varmuuskopiolla?\n\n${t.products.length} tuotetta, ${t.recipes.length} reseptiä, ${t.history.length} historiamerkintää.${varoitus}`)) return;
 
   await Kuvat.tyhjenna().catch(() => {});
   tila = t;
   const kaikkiKuvat = { ...tulos.kuvat, ...kuvat };
-  const tunnetut = new Set(tila.products.map((p) => p.id));
-  tila.products.forEach((p) => { p.hasImage = false; });
+  const asetaKuva = (k, arvo) => {
+    const r = pura(k);
+    if (!r) return false;
+    const olio = r.v || r.p;
+    olio.hasImage = arvo;
+    olio.imageVersion = arvo ? uusiKuvaversio() : "";
+    if (arvo) Synkka.kirjaaKuva(k, olio.imageVersion);
+    return true;
+  };
+  kaikkiKuvaavaimet().forEach((k) => asetaKuva(k, false));
   let epaonnistui = 0;
-  for (const [id, dataUrl] of Object.entries(kaikkiKuvat)) {
-    if (!tunnetut.has(id)) continue;
+  for (const [k, dataUrl] of Object.entries(kaikkiKuvat)) {
+    if (!pura(k)) continue;
     try {
-      await Kuvat.tallenna(id, await Kuvat.dataUrlBlobiksi(dataUrl));
-      tuote(id).hasImage = true;
+      await Kuvat.tallenna(k, await Kuvat.dataUrlBlobiksi(dataUrl));
+      asetaKuva(k, true);
     } catch { epaonnistui++; }
   }
+  ajaMigraatiot();
   tallenna();
   ilmoita(`Varmuuskopio palautettu.${epaonnistui ? ` ${epaonnistui} kuvaa ohitettiin.` : ""}`);
+}
+
+// --- Yhteinen lista: kirjautuminen ---
+function naytaKirjautuminen() {
+  avaaDialogi(`
+    <h2>Kirjaudu yhteiseen listaan</h2>
+    <p class="himmea">Käytä tunnusta, joka on luotu Supabaseen (ks. SUPABASE_OHJE.md).</p>
+    <label>Sähköposti<input id="kSahkoposti" type="email" autocomplete="username" inputmode="email" value="${esc(Synkka.kayttaja || "")}"></label>
+    <label>Salasana<input id="kSalasana" type="password" autocomplete="current-password"></label>
+    <div class="dialogi-alapalkki">
+      <button class="ensisijainen" id="kirjauduNappi" data-toiminto="kirjaudu">Kirjaudu</button>
+      <button data-toiminto="suljeDialogi">Peruuta</button>
+    </div>`);
+}
+
+async function kirjaudu() {
+  const sahkoposti = $("kSahkoposti").value.trim();
+  const salasana = $("kSalasana").value;
+  if (!sahkoposti || !salasana) { ilmoita("Anna sähköposti ja salasana."); return; }
+  if (!navigator.onLine) { ilmoita("Kirjautuminen vaatii verkkoyhteyden."); return; }
+  const nappi = $("kirjauduNappi");
+  nappi.disabled = true;
+  nappi.textContent = "Kirjaudutaan…";
+  try {
+    const tulos = await Synkka.kirjaudu(sahkoposti, salasana);
+    if (Synkka.kaytossa && Synkka.kotitalous === tulos.kotitalous) {
+      await Synkka.jatka();
+      suljeDialogi();
+      piirra_();
+      ilmoita("Kirjauduttu. Synkronointi jatkuu.");
+      return;
+    }
+    if (tulos.palvelimella > 0) {
+      const omia = Object.keys(tila.list).length;
+      if (!confirm(`Yhteisellä listalla on jo tietoja. Tämän puhelimen tiedot korvataan yhteisillä tiedoilla.${omia ? `\n\nTämän puhelimen ostoslistalla on ${omia} riviä, jotka poistuvat.` : ""}\n\nJatketaanko?`)) {
+        await Synkka.kirjauduUlos();
+        suljeDialogi();
+        return;
+      }
+      await Synkka.otaKayttoon(tulos, "hae");
+      ajaMigraatiot();
+      tallenna({ piirra: false });
+    } else {
+      await Synkka.otaKayttoon(tulos, "laheta");
+    }
+    suljeDialogi();
+    piirra_();
+    ilmoita("Yhteinen lista on käytössä.");
+  } catch (e) {
+    ilmoita(e.message || "Kirjautuminen epäonnistui.", { kesto: 6000 });
+    nappi.disabled = false;
+    nappi.textContent = "Kirjaudu";
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1065,39 +1513,81 @@ const TOIMINNOT = {
     TOIMINNOT.siirry({ sivu: "kauppa" });
   },
   vaihdaTyyppi: ({ tyyppi }) => { nakyma.tyyppi = tyyppi; piirra_(); },
-  maara: ({ id, muutos }) => muutaMaaraa(id, Number(muutos)),
-  kerays: ({ id }, el) => {
-    tila.list[id].status = el.checked ? "done" : "open";
+  siru: ({ id }) => {
+    const p = tuote(id);
+    if (!p) return;
+    if (p.variants.length) { avaaMuunnelmat(id); return; }
+    const x = tila.list[id];
+    if (x && x.status !== "done") { avaaMaaraikkuna(id); return; }
+    tila.list[id] = { qty: 1, status: "open", note: "" };
+    tallennaJaPaivitaTulokset();
+  },
+  muunnelmaMaara: ({ avain: k, muutos }) => {
+    const x = tila.list[k];
+    const nyt = x && x.status !== "done" ? x.qty : 0;
+    const uusi = Math.min(999, Math.max(0, nyt + Number(muutos)));
+    if (uusi) tila.list[k] = { qty: uusi, status: "open", note: x && x.status !== "done" ? x.note : "" };
+    else delete tila.list[k];
+    tallennaJaPaivitaTulokset();
+    avaaMuunnelmat(k.split(EROTIN)[0], { sailytaKohta: true });
+  },
+  avaaMuunnelmienHallinta: ({ id }) => avaaMuunnelmienHallinta(id),
+  muokkaaMuunnelmaa: ({ id, muunnelma }) => muokkaaMuunnelmaa(id, muunnelma),
+  tallennaMuunnelma: ({ id, muunnelma }) => tallennaMuunnelma(id, muunnelma),
+  poistaMuunnelma: ({ id, muunnelma }) => poistaMuunnelma(id, muunnelma),
+  siirraMuunnelma: ({ id, muunnelma, suunta }) => siirraMuunnelma(id, muunnelma, Number(suunta)),
+  tallennaMaara: ({ avain: k }) => {
+    const x = tila.list[k];
+    x.qty = Math.min(999, Math.max(1, Math.round(Number($("infoMaara").value)) || 1));
+    x.note = $("infoOhje").value.trim();
+    suljeDialogi();
+    tallennaJaPaivitaTulokset();
+  },
+  poistaSirulta: ({ avain: k }) => {
+    const vanha = tila.list[k];
+    const nimi = pura(k) ? riviNimi(pura(k)) : "";
+    delete tila.list[k];
+    suljeDialogi();
+    tallennaJaPaivitaTulokset();
+    ilmoita(`${nimi} poistettu listalta.`, {
+      painike: { teksti: "Kumoa", toiminto: () => { tila.list[k] = vanha; tallennaJaPaivitaTulokset(); } },
+    });
+  },
+  kerays: ({ avain: k }, el) => {
+    if (!tila.list[k]) return;
+    tila.list[k].status = el.checked ? "done" : "open";
     tallenna();
   },
-  tuoteinfo: ({ id }) => naytaTuoteinfo(id),
+  tuoteinfo: ({ avain: k }) => naytaTuoteinfo(k),
   infoMaara: ({ muutos }) => {
     const kentta = $("infoMaara");
     kentta.value = Math.min(999, Math.max(1, (Number(kentta.value) || 1) + Number(muutos)));
   },
-  tallennaInfo: ({ id }) => {
-    const x = tila.list[id];
+  tallennaInfo: ({ avain: k }) => {
+    const x = tila.list[k];
+    if (!x) { suljeDialogi(); return; }
     x.qty = Math.min(999, Math.max(1, Math.round(Number($("infoMaara").value)) || 1));
     x.note = $("infoOhje").value.trim();
     suljeDialogi();
     tallenna();
   },
-  asetaTila: ({ id, tila: uusi }) => {
-    tila.list[id].status = uusi;
+  asetaTila: ({ avain: k, tila: uusi }) => {
+    if (tila.list[k]) tila.list[k].status = uusi;
     suljeDialogi();
     tallenna();
   },
-  poistaListalta: ({ id }) => {
-    const vanha = tila.list[id];
-    delete tila.list[id];
+  poistaListalta: ({ avain: k }) => {
+    const vanha = tila.list[k];
+    const nimi = pura(k) ? riviNimi(pura(k)) : "";
+    delete tila.list[k];
     suljeDialogi();
     tallenna();
-    ilmoita(`${tuote(id)?.name} poistettu listalta.`, {
-      painike: { teksti: "Kumoa", toiminto: () => { tila.list[id] = vanha; tallenna(); } },
+    ilmoita(`${nimi} poistettu listalta.`, {
+      painike: { teksti: "Kumoa", toiminto: () => { tila.list[k] = vanha; tallenna(); } },
     });
   },
   muokkaaTuotetta: ({ id, nimi }) => muokkaaTuotetta(id, nimi),
-  tallennaTuote: ({ id }) => tallennaTuote(id),
+  tallennaTuote: ({ id, jatka }) => tallennaTuote(id, jatka),
   poistaTuote: ({ id }) => poistaTuote(id),
   muokkaaReseptia: ({ id }) => muokkaaReseptia(id),
   tallennaResepti: ({ id }) => tallennaResepti(id),
@@ -1131,6 +1621,17 @@ const TOIMINNOT = {
     tila.list = {};
     tallenna();
   },
+  naytaKirjautuminen: () => naytaKirjautuminen(),
+  kirjaudu: () => kirjaudu(),
+  kirjauduUlos: async () => {
+    if (!confirm("Kirjaudutaanko ulos? Tiedot jäävät tähän puhelimeen, mutta ne eivät enää päivity yhteiseltä listalta.")) return;
+    await Synkka.kirjauduUlos();
+    piirra_();
+  },
+  synkronoiNyt: async () => {
+    await Synkka.synkronoi();
+    piirra_();
+  },
   suljeDialogi: () => suljeDialogi(),
 };
 
@@ -1141,16 +1642,17 @@ document.addEventListener("click", (e) => {
   if (f) f(el.dataset, el, e);
 });
 
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.id === "kSalasana") kirjaudu();
+});
+
 document.addEventListener("input", (e) => {
   if (e.target.matches("[data-haku]")) {
     nakyma.haku = e.target.value;
     paivitaTulokset();
   } else if (e.target.matches("[data-reseptihaku]")) {
     nakyma.haku = e.target.value;
-    const haku = pieneksi(nakyma.haku.trim());
-    const osumat = tila.recipes.filter((r) => !haku || pieneksi(`${r.name} ${r.lines.join(" ")}`).includes(haku))
-      .sort((a, b) => a.name.localeCompare(b.name, "fi"));
-    $("reseptilista").innerHTML = osumat.map(reseptirivi).join("") || `<div class="tyhja">Ei osumia.</div>`;
+    $("reseptilista").innerHTML = reseptiOsumat().map(reseptirivi).join("") || `<div class="tyhja">Ei osumia.</div>`;
   }
 });
 
@@ -1171,6 +1673,11 @@ document.addEventListener("change", (e) => {
   }
 });
 
+// Hakukenttä pysyy aktiivisena (näppäimistö auki), kun hakutuloksista napautetaan siruja.
+document.addEventListener("pointerdown", (e) => {
+  if (e.target.closest(".siru") && document.activeElement?.id === "haku") e.preventDefault();
+});
+
 // Osastojen auki/kiinni-tila säilyy, kun sivulla liikutaan.
 document.addEventListener("toggle", (e) => {
   const el = e.target;
@@ -1188,6 +1695,7 @@ $("dialogi").addEventListener("click", (e) => {
     if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) suljeDialogi();
   }
 });
+$("dialogi").addEventListener("close", () => { $("dialogi").dataset.muunnelmat = ""; });
 
 // ---------------------------------------------------------------------------
 // Service worker ja päivitykset
@@ -1211,7 +1719,6 @@ function rekisteroiServiceWorker() {
         if (uusi.state === "installed" && navigator.serviceWorker.controller) tarjoaPaivitys(uusi);
       });
     });
-    // Tarkistetaan päivitykset, kun sovellus palaa näkyviin.
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") reg.update().catch(() => {});
     });
@@ -1224,8 +1731,11 @@ function rekisteroiServiceWorker() {
 
 (async function kaynnista() {
   tila = await lataaTila();
+  ajaMigraatiot();
+  try { localStorage.setItem(TALLENNUSAVAIN, JSON.stringify(tila)); } catch { /* tila täynnä */ }
   piirra_();
+  await Synkka.alusta(SynkkaRajapinta, window.TESTITAUSTA || luoSupabaseTausta);
+  Synkka.kirjaaMuutokset(); // migraatioiden ja käynnistyksen muutokset jonoon
   navigator.storage?.persist?.().catch(() => {});
   rekisteroiServiceWorker();
 })();
-

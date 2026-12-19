@@ -5,7 +5,7 @@
 // TÄRKEÄÄ: kasvata VERSIO-numeroa aina, kun mitä tahansa sovelluksen tiedostoa muutetaan.
 // Muuten puhelimeen asennettu sovellus ei huomaa päivitystä.
 
-const VERSIO = "1.1.0";
+const VERSIO = "1.3.0";
 const VALIMUISTI = `kauppalista-${VERSIO}`;
 const TIEDOSTOT = [
   "./",
@@ -14,6 +14,9 @@ const TIEDOSTOT = [
   "./app.js",
   "./kuvat.js",
   "./tuotepankki.js",
+  "./synkka.js",
+  "./config.js",
+  "./vendor/supabase.js",
   "./manifest.json",
   "./icon.svg",
   "./icon-180.png",
@@ -42,10 +45,26 @@ self.addEventListener("message", (e) => {
 });
 
 // Sovelluksen omat tiedostot välimuistista (nopea ja toimii offline).
-// Muut pyynnöt (esim. tuotesivulinkit) menevät suoraan verkkoon.
+// Muut pyynnöt (Supabase, tuotesivulinkit) menevät suoraan verkkoon.
 self.addEventListener("fetch", (e) => {
   const pyynto = e.request;
-  if (pyynto.method !== "GET" || new URL(pyynto.url).origin !== location.origin) return;
+  const url = new URL(pyynto.url);
+  if (pyynto.method !== "GET" || url.origin !== location.origin) return;
+  // Palvelinasetukset haetaan ensisijaisesti verkosta, jotta muutos config.js:ään tulee voimaan heti.
+  if (url.pathname.endsWith("/config.js")) {
+    e.respondWith(
+      fetch(pyynto, { cache: "no-store" })
+        .then((vastaus) => {
+          if (vastaus.ok) {
+            const kopio = vastaus.clone();
+            caches.open(VALIMUISTI).then((c) => c.put("./config.js", kopio));
+          }
+          return vastaus;
+        })
+        .catch(() => caches.match("./config.js")),
+    );
+    return;
+  }
   e.respondWith(
     caches.match(pyynto, { ignoreSearch: true }).then((osuma) => {
       if (osuma) return osuma;
