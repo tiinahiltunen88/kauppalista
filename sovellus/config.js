@@ -3,6 +3,6 @@
 // Julkisen avaimen (anon / publishable) saa näyttää selaimessa: tiedot suojataan tietokannan
 // käyttöoikeussäännöillä. ÄLÄ koskaan laita tähän service_role- tai secret-avainta.
 const PALVELIN = {
-  url: "",
-  avain: "",
+  url: "https://bwhzifiltyweldbxksst.supabase.co",
+  avain: "sb_publishable_vVnuaViEbZIg5_DP_4EFow__DG0YYNQ",
 };
