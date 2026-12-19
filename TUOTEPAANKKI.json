@@ -1,0 +1,908 @@
+[
+  {
+    "id": 0,
+    "osasto": "Kosmetiikka ja hygienia",
+    "tuotteet": [
+      {
+        "nimi": "Kuukautissiteet",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Tamponit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Shampoo",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Hoitoaine",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kuivashampoo",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Suihkusaippua",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Nestesaippua",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Hammasharjat",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Hammastahna",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Deodorantti",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Hiusklipsit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Korvakorut",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Huuliöljy",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 1,
+    "osasto": "Kodin pesuaineet ja paperit",
+    "tuotteet": [
+      {
+        "nimi": "Pesuaineet",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Pyykinpesukapselit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Talouspaperi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Vessapaperi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Roskapussit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Biopussit",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 2,
+    "osasto": "Mehut",
+    "tuotteet": [
+      {
+        "nimi": "Mehu",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 3,
+    "osasto": "Hedelmät, vihannekset ja juurekset",
+    "tuotteet": [
+      {
+        "nimi": "Omenat",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Banaanit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kurkku",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Paprika",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Punainen paprika",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Vihreä paprika",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Tomaatit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Miniluumutomaatit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Perunat",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Uuniperunat",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Porkkanat",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kesäkurpitsa",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Sipuli",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Punasipuli",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Valkosipuli",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Korianteri",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Ruohosipuli",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kukkakaali",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Vadelmat",
+        "hakusanat": "vattu vattuja tuoreet vadelmat vadelmia"
+      },
+      {
+        "nimi": "Mango",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Mandariinit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Sitruuna",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Lime",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Viinirypäleet",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Basilika",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Minttu",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Inkivääri",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Bimi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Herkkusienet",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Avomaankurkku",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Omenapäärynä",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Sushi",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 4,
+    "osasto": "Juustot",
+    "tuotteet": [
+      {
+        "nimi": "Polar",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Juustoraaste",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Tuorejuusto",
+        "hakusanat": "cream cheese creamcheese"
+      },
+      {
+        "nimi": "Juusto",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Aamupala",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Cheddar-sulatejuusto",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Mozzarella",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Mozzarellaraaste",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 5,
+    "osasto": "Leipä",
+    "tuotteet": [
+      {
+        "nimi": "Reissumies",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Ruisleipä",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Paahtoleipä",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Pågen",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Hapankorput",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Ciabatta",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Hot dog -sämpylät",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Berliininmunkit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Patonki",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Esipaistettu patonki",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Täytekeksit",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 6,
+    "osasto": "Liha ja kala",
+    "tuotteet": [
+      {
+        "nimi": "Jauheliha",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kana",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Pihvi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Katkaravut",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Skagen",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kanan reisikoivet",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Naudan ydinluut",
+        "hakusanat": "koiran luut"
+      },
+      {
+        "nimi": "Broilerin paistileike",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Broilerin fileesuikaleet",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 7,
+    "osasto": "Valmisruoat ja leikkeleet",
+    "tuotteet": [
+      {
+        "nimi": "Kinkku",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Nakit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Pekoni",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Tortillaletut",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Red Thai Curry",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Tikka Masala",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Valmishampurilaiset",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Lihapiirakat",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Meetvursti",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Valkosipulimeetvursti",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kanaruukku",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kinkku-pekoniruukku",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kana-sitruunarisotto",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 8,
+    "osasto": "Maito ja munat",
+    "tuotteet": [
+      {
+        "nimi": "Maito",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Punainen maito",
+        "hakusanat": "puuromaito täysmaito 3 % maito"
+      },
+      {
+        "nimi": "Kananmunat",
+        "hakusanat": "mulkkuja munat kananmuna"
+      },
+      {
+        "nimi": "Raejuusto",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kermaviili",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kuohukerma",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Ruokakerma",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Maustettu ruokakerma",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Crème fraîche",
+        "hakusanat": "creme fresh ranskankerma"
+      },
+      {
+        "nimi": "Proteiinipirtelö",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Appelsiinituoremehu",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 9,
+    "osasto": "Jogurtit",
+    "tuotteet": [
+      {
+        "nimi": "Jogurtti",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kreikkalainen jogurtti",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Mansikkariisi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Omena-kaneliriisi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "L. Casei -jogurttijuoma",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 10,
+    "osasto": "Voit ja levitteet",
+    "tuotteet": [
+      {
+        "nimi": "Voi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Oivariini",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Valkosipulivoi",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 11,
+    "osasto": "Limut ja juomat",
+    "tuotteet": [
+      {
+        "nimi": "Vissy",
+        "hakusanat": "vichy kivennäisvesi"
+      },
+      {
+        "nimi": "Pepsi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Dr Pepper",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Limua",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Muumilimsa",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 12,
+    "osasto": "Keksit, sokerit, kahvit ja teet",
+    "tuotteet": [
+      {
+        "nimi": "Digestive-keksit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Hunaja",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Vaahterasiirappi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kaakao",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Tomusokeri",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Earl Grey -tee",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Jaffa-keksit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Sokeri",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kahvi",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 13,
+    "osasto": "Jauhot ja puurot",
+    "tuotteet": [
+      {
+        "nimi": "Mysli",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Maizena",
+        "hakusanat": "maissitärkkelys"
+      },
+      {
+        "nimi": "Perunajauho",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Vehnäjauho",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kaurahiutaleet",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 14,
+    "osasto": "Leivonta ja mausteet",
+    "tuotteet": [
+      {
+        "nimi": "Vaniljauute",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kuivahiiva",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Neilikka",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Pomeranssinkuori",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Suola",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Pippuri",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Leivinjauhe",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 15,
+    "osasto": "Öljyt ja ketsupit",
+    "tuotteet": [
+      {
+        "nimi": "Öljy",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Ketsuppi",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 16,
+    "osasto": "Aasialaiset",
+    "tuotteet": [
+      {
+        "nimi": "Kookosmaito",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Sushiriisi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Soijakastike",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 17,
+    "osasto": "Pastat, riisit ja nuudelit",
+    "tuotteet": [
+      {
+        "nimi": "Nuudelit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Pasta",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Spagetti",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Makaroni",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Jasmiiniriisi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Simpukkapasta",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Gnocchi-kuviopasta",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Riisi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Tomaattikastike",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 18,
+    "osasto": "Jauhe- ja purkkiruoat",
+    "tuotteet": [
+      {
+        "nimi": "Mansikkahillo",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Béarnaisekastike",
+        "hakusanat": "bernaiskastike bearnaise"
+      },
+      {
+        "nimi": "Tonnikala",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Kurkkusalaatti",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Italianpata",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Juustopasta",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 19,
+    "osasto": "Koiranruoat ja tarvikkeet",
+    "tuotteet": [
+      {
+        "nimi": "Koiran namit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Purutikut",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Lihamakupalat",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Herkkutangot",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Koiranruoka",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 20,
+    "osasto": "Namit",
+    "tuotteet": [
+      {
+        "nimi": "Irtokarkit",
+        "hakusanat": "irtiksii irttarit"
+      },
+      {
+        "nimi": "Tutti Frutti",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Pätkis",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Karkkikepit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Tikkarit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Fazerin suklaalevy",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Skittles",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 21,
+    "osasto": "Sipsit ja suolaiset naposteltavat",
+    "tuotteet": [
+      {
+        "nimi": "Popcorn",
+        "hakusanat": "popparit poppareita"
+      },
+      {
+        "nimi": "Sipsit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Pringles",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Broadway-sipsit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Ranch-sipsit",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Ranch-dippi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Hot Rod",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 22,
+    "osasto": "Pakasteet",
+    "tuotteet": [
+      {
+        "nimi": "Pakastevatut",
+        "hakusanat": "pakastevadelmat pakastetut vadelmat"
+      },
+      {
+        "nimi": "Ranskalaiset",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Tikkuperunat",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Jäätelö",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Mars-jäätelöpatukat",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Snickers-jäätelöpatukat",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Twix-jäätelöpatukat",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 23,
+    "osasto": "Keittiötarvikkeet",
+    "tuotteet": [
+      {
+        "nimi": "Leivinpaperi",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Minigrip-pussit",
+        "hakusanat": "amergrip"
+      },
+      {
+        "nimi": "Kauha",
+        "hakusanat": ""
+      },
+      {
+        "nimi": "Eväsrasiat",
+        "hakusanat": ""
+      }
+    ]
+  },
+  {
+    "id": 24,
+    "osasto": "Apteekki",
+    "tuotteet": [
+      {
+        "nimi": "Apteekkitarvikkeet",
+        "hakusanat": ""
+      }
+    ]
+  }
+]

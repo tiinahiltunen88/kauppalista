@@ -1,0 +1,278 @@
+/* Kauppalista – tyylit
+   Värit projektisuunnitelman mukaan. */
+:root {
+  --vihrea: #557b65;
+  --tumma: #284637;
+  --vaalea: #e1e9dd;
+  --tausta: #f5f5ef;
+  --kortti: #ffffff;
+  --reuna: #cbd9ce;
+  --himmea: #607569;
+  --varoitus: #9a4a2e;
+  --nav-korkeus: 68px;
+}
+
+* { box-sizing: border-box; }
+
+html, body { margin: 0; }
+
+body {
+  background: var(--tausta);
+  color: var(--tumma);
+  font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  padding-bottom: calc(var(--nav-korkeus) + env(safe-area-inset-bottom) + 16px);
+  -webkit-tap-highlight-color: transparent;
+}
+
+header, main { max-width: 720px; margin: 0 auto; padding: 12px 16px; }
+
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: calc(12px + env(safe-area-inset-top));
+}
+header h1 { margin: 0; font-size: 24px; }
+
+h2 { font-size: 19px; margin: 20px 0 8px; }
+
+.chip {
+  background: var(--vaalea);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+/* ---------- Painikkeet ja kentät ---------- */
+button, input, select, textarea {
+  font: inherit;
+  color: inherit;
+  border: 1px solid var(--reuna);
+  border-radius: 12px;
+  background: var(--kortti);
+}
+button {
+  min-height: 44px;
+  padding: 10px 14px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+button:active { transform: scale(0.98); }
+button.ensisijainen { background: var(--vihrea); border-color: var(--vihrea); color: #fff; }
+button.vaara { color: var(--varoitus); border-color: #e2c3b7; }
+button.ikoni { padding: 8px; min-width: 44px; }
+button.leveä { width: 100%; }
+
+input, select, textarea { width: 100%; padding: 12px; margin: 4px 0 10px; }
+input[type="checkbox"] { width: 28px; height: 28px; margin: 0; flex: none; accent-color: var(--vihrea); }
+input[type="file"] { padding: 8px; }
+label { display: block; font-size: 14px; color: var(--himmea); }
+label > input, label > select, label > textarea { color: var(--tumma); font-size: 16px; }
+
+.ikonikuva { width: 22px; height: 22px; flex: none; }
+.ikonikuva * { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+.rivi-painikkeet { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.rivi-painikkeet > button { flex: 1 1 auto; }
+
+/* ---------- Segmentoitu valinta (kauppa / apteekki) ---------- */
+.segmentti { display: flex; background: var(--vaalea); border-radius: 14px; padding: 4px; gap: 4px; margin-bottom: 8px; }
+.segmentti button { flex: 1; border: 0; background: transparent; }
+.segmentti button.valittu { background: var(--kortti); box-shadow: 0 1px 3px #0002; font-weight: 600; }
+
+/* ---------- Etusivu ---------- */
+.hero {
+  width: 100%;
+  background: var(--vihrea);
+  color: #fff;
+  border: 0;
+  border-radius: 20px;
+  padding: 20px;
+  text-align: left;
+  justify-content: flex-start;
+  font-size: 22px;
+  font-weight: 600;
+  gap: 16px;
+}
+.hero small { display: block; font-size: 15px; font-weight: 400; opacity: 0.9; }
+.hero .ikonikuva { width: 36px; height: 36px; }
+.hero.toissijainen { background: var(--kortti); color: var(--tumma); border: 1px solid var(--reuna); margin-top: 10px; font-size: 18px; }
+.hero.toissijainen .ikonikuva { width: 28px; height: 28px; }
+
+.ruudukko { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.etusivu-ruutu { flex-direction: column; min-height: 92px; border-radius: 16px; font-size: 14px; }
+.etusivu-ruutu .ikonikuva { width: 28px; height: 28px; color: var(--vihrea); }
+
+/* ---------- Osastot ---------- */
+details.osasto { margin: 8px 0; }
+details.osasto > summary {
+  list-style: none;
+  cursor: pointer;
+  font-weight: 600;
+  padding: 12px 14px;
+  background: var(--vaalea);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+details.osasto > summary .himmea { margin-left: auto; white-space: nowrap; }
+details.osasto > summary::-webkit-details-marker { display: none; }
+details.osasto > summary::after { content: "▾"; transition: transform 0.15s; }
+details.osasto[open] > summary::after { transform: rotate(180deg); }
+details.osasto[open] > summary { margin-bottom: 8px; }
+.osasto-otsikko { font-weight: 600; margin: 18px 0 6px; color: var(--vihrea); }
+
+/* ---------- Tuoteruudut (lisäystila) ---------- */
+.tuote {
+  background: var(--kortti);
+  border: 1px solid #dce4da;
+  border-radius: 14px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-height: 112px;
+}
+.tuote.valittu { background: var(--vihrea); border-color: var(--vihrea); color: #fff; }
+.tuote .nimi {
+  border: 0;
+  background: transparent;
+  padding: 6px 4px;
+  flex: 1;
+  align-items: flex-start;
+  justify-content: flex-start;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+}
+.maara { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.maara button {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0;
+  font-size: 22px;
+  background: var(--vaalea);
+  border: 1.5px solid var(--vihrea);
+  color: var(--tumma);
+}
+.tuote.valittu .maara button { background: #fff; border-color: #fff; }
+
+/* ---------- Listarivit ---------- */
+.rivi {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: var(--kortti);
+  border-radius: 12px;
+  padding: 8px 8px 8px 12px;
+  margin: 6px 0;
+  min-height: 56px;
+}
+.rivi .teksti { flex: 1; min-width: 0; }
+.rivi .teksti small { display: block; color: var(--himmea); font-size: 13px; }
+.rivi.keratty .teksti > span { text-decoration: line-through; opacity: 0.6; }
+.rivi.puuttuu { border: 1.5px dashed var(--varoitus); }
+.merkki { font-size: 12px; background: var(--vaalea); border-radius: 6px; padding: 1px 6px; margin-left: 4px; }
+.merkki.varoitus { background: #f4e1d9; color: var(--varoitus); }
+
+.tyhja { text-align: center; color: var(--himmea); padding: 32px 12px; }
+.himmea { color: var(--himmea); font-size: 14px; }
+
+/* ---------- Alanavigaatio ---------- */
+nav {
+  position: fixed;
+  left: 0; right: 0; bottom: 0;
+  background: var(--kortti);
+  border-top: 1px solid var(--reuna);
+  display: flex;
+  justify-content: center;
+  padding-bottom: env(safe-area-inset-bottom);
+  z-index: 10;
+}
+nav .sisus { display: flex; width: 100%; max-width: 720px; }
+nav button {
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  min-height: var(--nav-korkeus);
+  font-size: 12px;
+  color: var(--himmea);
+  position: relative;
+}
+nav button.valittu { color: var(--vihrea); font-weight: 600; }
+nav .laskuri {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 6px);
+  background: var(--vihrea);
+  color: #fff;
+  border-radius: 999px;
+  font-size: 11px;
+  min-width: 18px;
+  padding: 0 5px;
+  line-height: 18px;
+}
+
+/* ---------- Dialogi ---------- */
+dialog {
+  border: 0;
+  border-radius: 20px;
+  width: min(94vw, 500px);
+  max-height: 88vh;
+  padding: 18px;
+  color: var(--tumma);
+  background: var(--tausta);
+}
+dialog::backdrop { background: #0007; }
+dialog h2 { margin-top: 0; }
+.dialogi-alapalkki { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.dialogi-alapalkki button { flex: 1 1 auto; }
+.tuotekuva { max-width: 100%; max-height: 260px; border-radius: 12px; display: block; margin: 8px auto; object-fit: contain; }
+
+.resepti-rivi { background: var(--kortti); border-radius: 12px; padding: 8px 12px; margin: 6px 0; }
+.resepti-rivi .yla { display: flex; gap: 10px; align-items: center; min-height: 44px; }
+.resepti-rivi select { margin: 6px 0 2px; }
+
+/* ---------- Ilmoitukset ---------- */
+#ilmoitus {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--nav-korkeus) + env(safe-area-inset-bottom) + 12px);
+  transform: translateX(-50%);
+  background: var(--tumma);
+  color: #fff;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 15px;
+  max-width: 90vw;
+  z-index: 20;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+#ilmoitus[hidden] { display: none; }
+#ilmoitus button { background: transparent; color: #fff; border-color: #fff8; min-height: 36px; padding: 4px 10px; }
+
+a.painike {
+  flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  text-decoration: none;
+  border: 1px solid var(--reuna);
+  color: inherit;
+  background: var(--kortti);
+}
+a.painike.ensisijainen { background: var(--vihrea); border-color: var(--vihrea); color: #fff; }

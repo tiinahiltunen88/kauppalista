@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#557b65">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Kauppalista">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="styles.css">
+  <title>Kauppalista</title>
+</head>
+<body>
+  <header>
+    <h1 id="otsikko">Kauppalista</h1>
+    <span id="laskuri" class="chip"></span>
+  </header>
+  <main id="sisalto"></main>
+  <nav id="navigaatio"></nav>
+  <dialog id="dialogi"></dialog>
+  <div id="ilmoitus" role="status" hidden></div>
+
+  <script src="tuotepankki.js"></script>
+  <script src="kuvat.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
